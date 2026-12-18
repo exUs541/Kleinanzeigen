@@ -769,7 +769,7 @@ function injectDetailActions(adId, mapLink) {
         // Block button: next to the seller's name (see injectBlockNextToName)
         injectBlockNextToName();
 
-        // Three equally sized tiles in a two-column grid
+        // Compact tiles side by side in one row
         const actionsDiv = document.createElement('div');
         actionsDiv.className = 'ka-detail-actions';
 
@@ -961,11 +961,11 @@ async function triggerImageDownloads(adId, btn) {
             flashButton(btn, 'alertCircle', 'Fehler beim Laden', 3000);
         } else {
             const label = result.saved === 1 ? '1 Bild gespeichert' : `${result.saved} Bilder gespeichert`;
-            flashButton(btn, 'checkCircle', result.failed ? `${label} (${result.failed} fehlgeschlagen)` : label, 3000);
+            flashButton(btn, 'checkCircle', result.failed ? `${result.saved} von ${result.saved + result.failed} gespeichert` : label, 3000);
         }
     } catch (e) {
         console.error("KA Plus: Saving the images failed", e);
-        if (btn) flashButton(btn, 'alertCircle', 'Speichern fehlgeschlagen', 3000);
+        if (btn) flashButton(btn, 'alertCircle', 'Nicht gespeichert', 3000);
     }
 }
 
