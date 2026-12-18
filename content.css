@@ -160,79 +160,77 @@
 }
 
 /* Detail Page Action Section */
+/* Action buttons under "Anzeige teilen": same look as Kleinanzeigen's own outlined buttons */
 .ka-detail-actions {
-    background: white;
-    border: 1px solid var(--ka-border);
-    padding: 16px;
-    border-radius: 12px;
-    margin-bottom: 20px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    box-shadow: var(--ka-shadow);
+    gap: 12px;
+    margin-top: 12px;
 }
 
-.ka-detail-row {
-    display: flex;
-    gap: 8px;
+.ka-detail-grid {
+    display: contents;
 }
 
 .ka-detail-btn {
-    flex: 1;
-    padding: 8px 12px;
-    border-radius: 8px;
-    text-align: center;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s;
-    font-size: 13px;
-    border: 1px solid transparent;
+    box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 2px solid #95958e;
+    border-radius: 9999px;
+    background: transparent;
+    color: #326916;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
 }
 
-.ka-detail-btn-block {
-    background: var(--ka-danger);
-    color: white;
+.ka-detail-btn:hover {
+    background: rgba(50, 105, 22, 0.07);
+    text-decoration: none;
 }
 
-.ka-detail-btn-block:hover {
-    background: var(--ka-danger-hover);
-    transform: scale(1.02);
+.ka-detail-btn:focus-visible {
+    outline: 2px solid #326916;
+    outline-offset: 2px;
 }
 
-.ka-detail-btn-download {
-    background: var(--ka-primary);
-    color: white;
+.ka-detail-btn .ka-icon {
+    width: 1.25em;
+    height: 1.25em;
 }
 
-.ka-detail-btn-download:hover {
-    background: var(--ka-primary-hover);
-    transform: scale(1.02);
+/* Block button next to the seller's name */
+.ka-name-block-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 8px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid #fecaca;
+    background: #fee2e2;
+    color: #b91c1c;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.2s;
 }
 
-.ka-detail-btn-map {
-    background: #eff6ff;
-    color: #1d4ed8;
-    border: 1px solid #bfdbfe;
-}
-
-.ka-detail-btn-map:hover {
-    background: #dbeafe;
-    transform: scale(1.02);
-}
-
-.ka-detail-btn-template {
-    background: #f1f5f9;
-    color: #334155;
-    border: 1px solid #cbd5e1;
-}
-
-.ka-detail-btn-template:hover {
-    background: #e2e8f0;
-    transform: scale(1.02);
+.ka-name-block-btn:hover {
+    background: #fecaca;
 }
 
 /* Notes Section on Detail Page */
@@ -241,6 +239,7 @@
     border: 1px solid var(--ka-border);
     border-radius: 12px;
     padding: 16px;
+    margin-top: 12px;
     margin-bottom: 20px;
     box-shadow: var(--ka-shadow);
 }
@@ -317,6 +316,7 @@
 .ka-compare-link {
     display: inline-flex;
     align-items: center;
+    gap: 6px;
     padding: 6px 12px;
     border-radius: 20px;
     background: #f8fafc;
@@ -381,6 +381,9 @@
     font-weight: 600;
     font-size: 13px;
     color: #475569;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
 }
 
 .ka-template-select {
@@ -422,7 +425,9 @@
 /* Seller Badge display on cards */
 .ka-seller-info-badge {
     display: inline-flex;
+    align-self: flex-start;
     align-items: center;
+    margin-top: 4px;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     color: #475569;
@@ -430,7 +435,6 @@
     border-radius: 4px;
     font-size: 11px;
     font-weight: 500;
-    margin-right: 6px;
 }
 
 /* Fade-in animations */
@@ -442,4 +446,63 @@
 .aditem, article[data-adid] {
     animation: ka-fade-in 0.4s ease-out;
     position: relative;
+}
+
+/* Line icons (icons.js) used instead of emojis */
+.ka-icon {
+    flex-shrink: 0;
+    vertical-align: -0.15em;
+}
+
+.ka-icon-spin {
+    animation: ka-spin 0.9s linear infinite;
+}
+
+@keyframes ka-spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ka-icon-spin { animation: none; }
+}
+
+.ka-spinner-action {
+    color: var(--ka-primary);
+    text-decoration: underline;
+    font-weight: bold;
+}
+
+/* Icon-only block button left of "Folgen" (same outline look as Kleinanzeigen's buttons) */
+.ka-name-block-btn--icon {
+    box-sizing: border-box;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    margin: 0 8px 0 auto;
+    border: 2px solid #95958e;
+    border-radius: 9999px;
+    background: transparent;
+    color: #b91c1c;
+}
+
+.ka-name-block-btn--icon:hover {
+    background: #fee2e2;
+}
+
+/* Confirmation after clicking a button (e.g. saving a template) */
+.ka-detail-btn.ka-btn-flash {
+    border-color: #326916;
+    background: #e6f1d8;
+    animation: ka-btn-pop 0.45s ease-out;
+}
+
+@keyframes ka-btn-pop {
+    0%   { transform: scale(1); }
+    40%  { transform: scale(1.04); }
+    100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ka-detail-btn.ka-btn-flash { animation: none; }
 }

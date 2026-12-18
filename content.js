@@ -9,19 +9,22 @@ const STORAGE_KEYS = {
     HIDDEN_ADS: 'ka_hidden_ads',
     SEEN_ADS: 'ka_seen_ads',
     TEMPLATES: 'ka_templates',
-    NOTES: 'ka_notes'
+    NOTES: 'ka_notes',
+    HIDDEN_META: 'ka_hidden_meta'
 };
 
 const DEFAULT_SETTINGS = {
     hideSponsored: true,
     hideTopAds: false,
     shiftTopAdsBottom: true,
-    blacklistKeywords: ['defekt', 'bastler', 'tausch', 'ersatzteil'],
+    enableTitleFilter: false,
+    blacklistKeywords: [],
     enableImagePreviews: true,
     enableMaps: true,
     enablePriceCompare: true,
     enableNotes: true,
     enableInfiniteScroll: true,
+    hideNearbyResults: false,
     chatSnippets: [
         "Hallo, ist das noch zu haben?",
         "Ich habe Interesse daran. Wann könnte ich es abholen?",
@@ -158,6 +161,9 @@ function isSearchResultsPage() {
 function handleAdLists() {
     if (!isInitialized) return;
 
+    injectBlockNextToName();
+    if (window.location.pathname.includes('/s-anzeige/')) handleAdDetailPage();
+
     const onSearchPage = isSearchResultsPage();
 
     // Set up Infinite Scroll dynamically when container is ready in DOM
@@ -205,6 +211,11 @@ function handleAdLists() {
         });
     }
 
+    // Results outside the chosen radius ("Weitere Ergebnisse in anderen Orten")
+    if (onSearchPage && settings.hideNearbyResults) {
+        hideNearbyResults();
+    }
+
     // 1. Inject search exporter button if list exists and button not present (search pages only)
     if (onSearchPage && parentContainer && !document.getElementById('ka-export-results-btn')) {
         injectExporterButton();
@@ -223,7 +234,7 @@ function handleAdLists() {
         const lowerTitle = titleText.toLowerCase();
 
         // 2. Blacklist Keywords Filter
-        const matchesBlacklist = settings.blacklistKeywords.some(keyword => 
+        const matchesBlacklist = settings.enableTitleFilter && settings.blacklistKeywords.some(keyword =>
             lowerTitle.includes(keyword.toLowerCase())
         );
 
@@ -319,6 +330,37 @@ function handleAdLists() {
     }
 }
 
+/**
+ * Kleinanzeigen appends listings from outside the search radius below the real results,
+ * under the heading "Weitere Ergebnisse in anderen Orten". The list itself has a stable id
+ * (#srchrslt-adtable-altads); the heading sits in a sibling block without a stable hook.
+ * So we climb from the list to the wrapper that holds both, stopping before the block that
+ * also holds the real results (#srchrslt-adtable).
+ */
+const NEARBY_LIST_SELECTOR = '#srchrslt-adtable-altads';
+const MAIN_LIST_SELECTOR = '#srchrslt-adtable';
+
+function getNearbyResultsSection(rootDoc = document) {
+    const nearbyList = rootDoc.querySelector(NEARBY_LIST_SELECTOR);
+    if (!nearbyList) return null;
+
+    let section = nearbyList;
+    while (section.parentElement &&
+           section.parentElement.id !== 'srchrslt-results' &&
+           section.parentElement.tagName !== 'MAIN' &&
+           !section.parentElement.querySelector(MAIN_LIST_SELECTOR)) {
+        section = section.parentElement;
+    }
+    // Never hide a block that contains the real results.
+    return section.querySelector(MAIN_LIST_SELECTOR) ? nearbyList : section;
+}
+
+function hideNearbyResults() {
+    const section = getNearbyResultsSection();
+    if (!section || section.classList.contains('ka-nearby-hidden')) return;
+    section.classList.add('ka-hidden', 'ka-nearby-hidden');
+}
+
 function getAdId(element) {
     if (element.dataset.adid) return element.dataset.adid;
     const link = element.querySelector('a[href*="/s-anzeige/"]');
@@ -345,7 +387,7 @@ function injectListingControls(ad, adId, userId, userName, mapLink) {
     // Hide Button
     const hideBtn = document.createElement('div');
     hideBtn.className = 'ka-btn ka-btn-hide';
-    hideBtn.innerHTML = '👁️ Ausblenden';
+    kaSetIconLabel(hideBtn, 'eyeOff', 'Ausblenden', 13);
     hideBtn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -357,7 +399,7 @@ function injectListingControls(ad, adId, userId, userName, mapLink) {
     if (userId) {
         const blockBtn = document.createElement('div');
         blockBtn.className = 'ka-btn ka-btn-block';
-        blockBtn.innerHTML = '🚫 User blockieren';
+        kaSetIconLabel(blockBtn, 'userX', 'User blockieren', 13);
         blockBtn.onclick = (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -370,81 +412,169 @@ function injectListingControls(ad, adId, userId, userName, mapLink) {
     if (mapLink) {
         const mapBtn = document.createElement('a');
         mapBtn.className = 'ka-btn ka-btn-map';
-        mapBtn.innerHTML = '🗺️ Karte';
+        kaSetIconLabel(mapBtn, 'map', 'Karte', 13);
         mapBtn.href = mapLink;
         mapBtn.target = '_blank';
         mapBtn.onclick = (e) => e.stopPropagation();
         controls.appendChild(mapBtn);
     }
 
-    mainContent.appendChild(controls);
+    // Without block/map buttons the container would only add an empty gap below every listing.
+    if (controls.children.length > 0) {
+        mainContent.appendChild(controls);
+    }
 }
 
 function injectNoteToListing(ad, noteText) {
-    const mainContent = ad.querySelector('.aditem-main') || ad;
+    // The card is a flex row (image | text). The note belongs below the text column,
+    // not next to it as a third column.
+    const mainContent = ad.querySelector('.aditem-main') || ad.children[1] || ad;
     if (!mainContent.querySelector('.ka-list-note')) {
         const noteDiv = document.createElement('div');
         noteDiv.className = 'ka-list-note';
-        noteDiv.innerHTML = `<strong>Meine Notiz:</strong> ${noteText}`;
+        // Notes are user input: always insert them as text, never as HTML.
+        const label = document.createElement('strong');
+        label.textContent = 'Meine Notiz:';
+        noteDiv.append(label, ' ', document.createTextNode(noteText));
         mainContent.appendChild(noteDiv);
     }
 }
 
-// Hover image previews logic
+// Hover image preview: while the mouse is over a listing image, all images of the ad are
+// shown one after another. The dots below the image show the position; pointing at a dot
+// pauses the slideshow on that image.
+const PREVIEW_START_DELAY_MS = 250;
+const PREVIEW_INTERVAL_MS = 900;
+const IMAGE_CONTAINER_SELECTOR = '[data-image-container], .aditem-image, .aditem-image-container, .imagebox';
+
 function setupHoverPreview(ad, adId, detailUrl) {
-    const imgContainer = ad.querySelector('.aditem-image, .aditem-image-container, .imagebox');
+    const imgContainer = ad.querySelector(IMAGE_CONTAINER_SELECTOR);
     if (!imgContainer || !detailUrl) return;
 
     const imgEl = imgContainer.querySelector('img');
     if (!imgEl) return;
 
-    // Relative absolute container setup
     imgContainer.style.position = 'relative';
 
-    ad.addEventListener('mouseenter', () => {
-        // Start a delay timer to prevent trigger on sweeping hover
-        const timer = setTimeout(async () => {
-            let data = detailCache.get(adId);
-            if (!data) {
-                try {
-                    data = await fetchDetailData(detailUrl);
-                    detailCache.set(adId, data);
-                } catch (e) {
-                    console.error("KA Plus: Hover fetch failed", e);
-                    return;
-                }
-            }
+    let hovering = false;
+    let startTimer = null;
+    let slideTimer = null;
+    let dotsDiv = null;
+    let current = 0;
+    let paused = false;
 
-            // Inject image dots preview
-            if (data && data.images && data.images.length > 1) {
-                renderImagePreviewDots(imgContainer, imgEl, data.images);
-            }
-
-            // Inject Seller Age / Rating badge
-            if (data && (data.sellerAge || data.sellerRating)) {
-                renderSellerBadge(ad, data.sellerAge, data.sellerRating);
-            }
-        }, 180);
-        
-        hoverTimers.set(adId, timer);
-    });
-
-    ad.addEventListener('mouseleave', () => {
-        // Clear timer
-        if (hoverTimers.has(adId)) {
-            clearTimeout(hoverTimers.get(adId));
-            hoverTimers.delete(adId);
+    const getDetails = async () => {
+        let data = detailCache.get(adId);
+        if (!data) {
+            data = await fetchDetailData(detailUrl);
+            detailCache.set(adId, data);
         }
-        
-        // Remove dots
-        const dots = imgContainer.querySelector('.ka-image-preview-dots');
-        if (dots) dots.remove();
-        
-        // Restore original image
+        return data;
+    };
+
+    const showImage = (images, index) => {
+        current = index;
+        imgEl.removeAttribute('srcset'); // srcset would override the src we set below
+        imgEl.src = images[index];
+        dotsDiv?.querySelectorAll('.ka-image-dot').forEach((dot, i) => {
+            dot.classList.toggle('active', i === index);
+        });
+    };
+
+    const stop = () => {
+        hovering = false;
+        clearTimeout(startTimer);
+        clearInterval(slideTimer);
+        slideTimer = null;
+        dotsDiv?.remove();
+        dotsDiv = null;
         if (imgEl.dataset.originalSrc) {
             imgEl.src = imgEl.dataset.originalSrc;
+            if (imgEl.dataset.originalSrcset) imgEl.setAttribute('srcset', imgEl.dataset.originalSrcset);
+        }
+    };
+
+    // Seller badge: loaded when the mouse enters the listing (not only the image).
+    ad.addEventListener('mouseenter', async () => {
+        try {
+            const data = await getDetails();
+            if (data.sellerAge || data.sellerRating) renderSellerBadge(ad, data.sellerAge, data.sellerRating);
+        } catch (e) {
+            console.error("KA Plus: Hover fetch failed", e);
         }
     });
+
+    imgContainer.addEventListener('mouseenter', () => {
+        hovering = true;
+        startTimer = setTimeout(async () => {
+            let data;
+            try {
+                data = await getDetails();
+            } catch (e) {
+                console.error("KA Plus: Hover fetch failed", e);
+                return;
+            }
+            const images = data.images;
+            if (!hovering || !images || images.length < 2) return;
+
+            if (!imgEl.dataset.originalSrc) {
+                imgEl.dataset.originalSrc = imgEl.currentSrc || imgEl.src;
+                imgEl.dataset.originalSrcset = imgEl.getAttribute('srcset') || '';
+            }
+            images.forEach(url => { new Image().src = url; }); // preload for smooth switching
+
+            dotsDiv = renderImagePreviewDots(imgContainer, images, (index) => {
+                paused = true;
+                showImage(images, index);
+            });
+            dotsDiv.addEventListener('mouseleave', () => { paused = false; });
+            showImage(images, 0);
+
+            slideTimer = setInterval(() => {
+                if (paused) return;
+                showImage(images, (current + 1) % images.length);
+            }, PREVIEW_INTERVAL_MS);
+        }, PREVIEW_START_DELAY_MS);
+    });
+
+    imgContainer.addEventListener('mouseleave', () => {
+        paused = false;
+        stop();
+    });
+}
+
+// The ad page passes its data to the page's components as JSON in the "props" attribute of
+// <astro-island> elements (Astro serialization: [0, value] = value, [1, array] = array).
+// That data holds the complete image list of the ad, while the gallery on the page only
+// loads its images one by one.
+function decodeAstroProps(value) {
+    if (Array.isArray(value) && value.length === 2 && typeof value[0] === 'number') {
+        return value[0] === 1 ? value[1].map(decodeAstroProps) : decodeAstroProps(value[1]);
+    }
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+        return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, decodeAstroProps(v)]));
+    }
+    return value;
+}
+
+function extractImageListFromPageData(doc) {
+    const empty = { images: [], fullImages: [] };
+    for (const island of doc.querySelectorAll('astro-island[props]')) {
+        const raw = island.getAttribute('props');
+        if (!raw.includes('imageList')) continue;
+        try {
+            const list = decodeAstroProps(JSON.parse(raw))?.data?.imageDetails?.imageList;
+            if (!Array.isArray(list) || list.length === 0) continue;
+            const pick = (item, ...keys) => keys.map(k => item[k]).find(Boolean);
+            return {
+                images: list.map(i => pick(i, 'xLargeUrl', 'largeUrl')).filter(Boolean),
+                fullImages: list.map(i => pick(i, 'xxLargeUrl', 'xLargeUrl', 'largeUrl')).filter(Boolean)
+            };
+        } catch (e) {
+            console.warn("KA Plus: Could not read the image list from the page data", e);
+        }
+    }
+    return empty;
 }
 
 async function fetchDetailData(url) {
@@ -453,12 +583,16 @@ async function fetchDetailData(url) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
 
-    // 1. Extract Images
-    const imgEls = doc.querySelectorAll('.imagegallery-image img, .imagegallery-slide img, #viewad-image, .imagegallery img');
-    const images = Array.from(imgEls)
-        .map(img => img.src || img.dataset.src || img.getAttribute('data-img-src'))
-        .filter(Boolean)
-        .map(src => src.replace(/_1\.JPG/i, '_9.JPG')); // Try to get higher resolution if possible
+    // 1. Extract Images: the complete list from the page data, else whatever the gallery shows
+    let { images: uniqueImages, fullImages } = extractImageListFromPageData(doc);
+    if (uniqueImages.length === 0) {
+        const imgEls = doc.querySelectorAll('.imagegallery-image img, .imagegallery-slide img, #viewad-image, .imagegallery img');
+        uniqueImages = Array.from(new Set(Array.from(imgEls)
+            .map(img => img.src || img.dataset.src || img.getAttribute('data-img-src'))
+            .filter(Boolean)
+            .map(toFullSizeImageUrl)));
+        fullImages = uniqueImages;
+    }
 
     // 2. Extract Seller registration date & satisfaction rating
     let sellerAge = '';
@@ -476,65 +610,50 @@ async function fetchDetailData(url) {
         if (ratingMatch) sellerRating = ratingMatch[0].trim();
     });
 
-    return { images, sellerAge, sellerRating };
+    return { images: uniqueImages, fullImages, sellerAge, sellerRating };
 }
 
-function renderImagePreviewDots(container, mainImg, images) {
-    if (container.querySelector('.ka-image-preview-dots')) return;
-
-    // Backup original src
-    if (!mainImg.dataset.originalSrc) {
-        mainImg.dataset.originalSrc = mainImg.src;
-    }
-
+function renderImagePreviewDots(container, images, onSelect) {
     const dotsDiv = document.createElement('div');
     dotsDiv.className = 'ka-image-preview-dots';
 
-    images.forEach((imgUrl, index) => {
+    images.forEach((_, index) => {
         const dot = document.createElement('div');
         dot.className = 'ka-image-dot';
-        if (index === 0) dot.classList.add('active');
-
-        // Hover over dot changes main image source
+        // Pointing at a dot shows that image and pauses the slideshow.
         dot.addEventListener('mouseenter', (e) => {
             e.stopPropagation();
-            dotsDiv.querySelectorAll('.ka-image-dot').forEach(d => d.classList.remove('active'));
-            dot.classList.add('active');
-            mainImg.src = imgUrl;
+            onSelect(index);
         });
-
         dotsDiv.appendChild(dot);
     });
 
-    // Make sure click is ignored
+    // The dots must never open the listing.
     dotsDiv.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
     };
 
     container.appendChild(dotsDiv);
+    return dotsDiv;
 }
 
 function renderSellerBadge(ad, age, rating) {
-    const detailsContainer = ad.querySelector('.aditem-main--middle') || ad;
-    if (detailsContainer.querySelector('.ka-seller-info-badge')) return;
+    if (ad.querySelector('.ka-seller-info-badge')) return;
 
     let badgeText = '';
     if (age) badgeText += `Seit ${age}`;
     if (rating) badgeText += (badgeText ? ' | ' : '') + rating;
+    if (!badgeText) return;
 
-    if (badgeText) {
-        const badge = document.createElement('span');
-        badge.className = 'ka-seller-info-badge';
-        badge.innerText = badgeText;
-        
-        const priceContainer = ad.querySelector('.aditem-main--middle--price-shipping--price, .aditem-main--middle--price-shipping, .aditem-main--middle--price-container, .aditem-main--middle--price');
-        if (priceContainer) {
-            priceContainer.before(badge);
-        } else {
-            detailsContainer.appendChild(badge);
-        }
-    }
+    // Goes at the end of the text column of the card (below the price), never as a column of its own.
+    const textColumn = ad.children[1]?.querySelector(':scope > .flex-col') || ad.children[1];
+    if (!textColumn) return;
+
+    const badge = document.createElement('span');
+    badge.className = 'ka-seller-info-badge';
+    badge.textContent = badgeText;
+    textColumn.appendChild(badge);
 }
 
 /**
@@ -542,12 +661,21 @@ function renderSellerBadge(ad, age, rating) {
  * AD DETAIL PAGE CONTROLS
  * ==========================================
  */
+let detailPageSeenMarked = false;
+
+// The detail page hydrates its seller box after load and may replace its content, which removes
+// anything we inserted there. So this runs again on every DOM change (see the MutationObserver)
+// and every inject function below checks first whether its element is still there.
 function handleAdDetailPage() {
+    if (!isInitialized) return;
     const adId = getAdIdFromUrl(window.location.pathname);
     if (!adId) return;
 
-    // Mark as seen immediately
-    markAsSeen(adId);
+    // Mark as seen immediately (once per page load)
+    if (!detailPageSeenMarked) {
+        detailPageSeenMarked = true;
+        markAsSeen(adId);
+    }
 
     // 1. Map Link
     let mapLink = '';
@@ -571,74 +699,130 @@ function handleAdDetailPage() {
     }
 }
 
+// The seller's name link on the detail page (the avatar link next to it has only initials).
+function findSellerNameLink() {
+    const links = Array.from(document.querySelectorAll('#viewad-contact a[href*="userId="], #viewad-contact a[href*="s-bestandsliste"]'));
+    return links.sort((a, b) => b.textContent.trim().length - a.textContent.trim().length)[0] || null;
+}
+
+function getSellerFromDetailPage() {
+    const nameLink = findSellerNameLink();
+    if (!nameLink) return null;
+    let userId = null;
+    try {
+        userId = new URL(nameLink.href, window.location.origin).searchParams.get('userId');
+    } catch (e) {}
+    const userName = nameLink.textContent.replace(/\s+/g, ' ').trim();
+    if (!userId || !userName) return null;
+    return { nameLink, userId, userName };
+}
+
+// The block button is an icon-only button directly left of "Folgen" (tooltip on hover). Without
+// the "Folgen" button (e.g. own ad) it falls back to a labelled button next to the seller's name.
+// Safe to call repeatedly: the page may re-render the profile box after we inserted the button.
+function injectBlockNextToName() {
+    if (!isInitialized || !window.location.pathname.includes('/s-anzeige/')) return;
+    if (document.querySelector('.ka-name-block-btn')) return;
+
+    const seller = getSellerFromDetailPage();
+    if (!seller) return;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ka-name-block-btn';
+    btn.title = 'Diesen Verkäufer blockieren';
+    btn.setAttribute('aria-label', 'Diesen Verkäufer blockieren');
+    btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        blockUser(seller.userId, seller.userName);
+    };
+
+    const followBtn = document.querySelector('#follow-user-button');
+    if (followBtn) {
+        btn.classList.add('ka-name-block-btn--icon');
+        btn.insertAdjacentHTML('afterbegin', kaIcon('userX', 18));
+        // Next to the wrapper of "Folgen", not inside it: the wrapper is re-rendered by the page.
+        (followBtn.parentElement || followBtn).before(btn);
+    } else {
+        kaSetIconLabel(btn, 'userX', 'Blockieren', 12);
+        seller.nameLink.after(btn);
+    }
+}
+
 function injectDetailActions(adId, mapLink) {
-    const userSection = document.querySelector('#viewad-contact') || 
+    const userSection = document.querySelector('#viewad-contact') ||
                         document.querySelector('.userprofile-details') ||
                         document.querySelector('aside');
-                        
-    if (userSection && !document.querySelector('.ka-detail-actions')) {
-        // Attempt name extraction
-        let userName = 'Unbekannt';
-        const h2 = userSection.querySelector('h2') || document.querySelector('.userprofile-details h2');
-        if (h2) userName = h2.textContent.replace(/\s+/g, ' ').trim();
 
-        // Extract userId
-        const userIdLink = document.querySelector('a[href*="userId="]') || document.querySelector('a[href*="/s-bestandsliste.html"]');
-        let userId = null;
-        if (userIdLink) {
-            try {
-                const urlObj = new URL(userIdLink.href, window.location.origin);
-                userId = urlObj.searchParams.get('userId');
-            } catch (e) {}
+    // The map button needs the location, which can appear a moment after the rest of the page.
+    const existing = document.querySelector('.ka-detail-actions');
+    if (existing) {
+        const grid = existing.querySelector('.ka-detail-grid');
+        if (mapLink && grid && !grid.querySelector('.ka-detail-btn-map')) {
+            grid.insertBefore(buildMapButton(mapLink), grid.children[1] || null);
         }
+        return;
+    }
 
+    if (userSection) {
+        // Block button: next to the seller's name (see injectBlockNextToName)
+        injectBlockNextToName();
+
+        // Three equally sized tiles in a two-column grid
         const actionsDiv = document.createElement('div');
         actionsDiv.className = 'ka-detail-actions';
 
-        // Row 1: Block & Download
-        const row1 = document.createElement('div');
-        row1.className = 'ka-detail-row';
+        const grid = document.createElement('div');
+        grid.className = 'ka-detail-grid';
 
-        if (userId) {
-            const blockBtn = document.createElement('div');
-            blockBtn.className = 'ka-detail-btn ka-detail-btn-block';
-            blockBtn.innerText = `🚫 Blockieren`;
-            blockBtn.onclick = () => blockUser(userId, userName);
-            row1.appendChild(blockBtn);
-        }
-
-        const downloadBtn = document.createElement('div');
+        const downloadBtn = document.createElement('button');
+        downloadBtn.type = 'button';
         downloadBtn.className = 'ka-detail-btn ka-detail-btn-download';
-        downloadBtn.innerText = `📥 Bilder laden`;
-        downloadBtn.onclick = () => triggerImageDownloads(adId);
-        row1.appendChild(downloadBtn);
+        kaSetIconLabel(downloadBtn, 'download', 'Bilder laden', 20);
+        downloadBtn.dataset.kaIcon = 'download';
+        downloadBtn.onclick = () => triggerImageDownloads(adId, downloadBtn);
+        grid.appendChild(downloadBtn);
 
-        actionsDiv.appendChild(row1);
+        if (mapLink) grid.appendChild(buildMapButton(mapLink));
 
-        // Row 2: Map & Template
-        const row2 = document.createElement('div');
-        row2.className = 'ka-detail-row';
-        row2.style.marginTop = '6px';
-
-        if (mapLink) {
-            const mapBtn = document.createElement('a');
-            mapBtn.className = 'ka-detail-btn ka-detail-btn-map';
-            mapBtn.innerText = `🗺️ Auf Karte`;
-            mapBtn.href = mapLink;
-            mapBtn.target = '_blank';
-            row2.appendChild(mapBtn);
-        }
-
-        const templateBtn = document.createElement('div');
+        const templateBtn = document.createElement('button');
+        templateBtn.type = 'button';
         templateBtn.className = 'ka-detail-btn ka-detail-btn-template';
-        templateBtn.innerText = `💾 Als Vorlage`;
-        templateBtn.onclick = () => saveAdAsTemplate();
-        row2.appendChild(templateBtn);
+        kaSetIconLabel(templateBtn, 'save', 'Vorlage', 20);
+        templateBtn.dataset.kaIcon = 'save';
+        templateBtn.onclick = async () => {
+            await saveAdAsTemplate();
+            flashButton(templateBtn, 'checkCircle', 'Gespeichert');
+        };
+        grid.appendChild(templateBtn);
 
-        actionsDiv.appendChild(row2);
+        actionsDiv.appendChild(grid);
 
-        userSection.prepend(actionsDiv);
+        // Below Kleinanzeigen's own buttons ("Nachricht schreiben", "Anzeige teilen"), as a
+        // sibling of their islands so the page's re-rendering does not remove it.
+        const ownActions = document.querySelector('#viewad-user-actions');
+        if (ownActions) {
+            ownActions.append(actionsDiv);
+        } else {
+            const island = userSection.closest('astro-island');
+            if (island) {
+                island.before(actionsDiv);
+            } else {
+                userSection.prepend(actionsDiv);
+            }
+        }
     }
+}
+
+function buildMapButton(mapLink) {
+    const mapBtn = document.createElement('a');
+    mapBtn.className = 'ka-detail-btn ka-detail-btn-map';
+    kaSetIconLabel(mapBtn, 'map', 'Karte', 20);
+    mapBtn.href = mapLink;
+    mapBtn.target = '_blank';
+    mapBtn.rel = 'noopener noreferrer';
+    return mapBtn;
 }
 
 function injectNotesArea(adId) {
@@ -650,7 +834,7 @@ function injectNotesArea(adId) {
     const noteSec = document.createElement('div');
     noteSec.className = 'ka-note-section';
     noteSec.innerHTML = `
-        <h3>📝 Eigene Notizen</h3>
+        <h3>${kaIcon('pencil', 16)}Eigene Notizen</h3>
         <textarea class="ka-note-textarea" placeholder="Notizen zu diesem Inserat eintragen..."></textarea>
     `;
 
@@ -668,7 +852,13 @@ function injectNotesArea(adId) {
         await chrome.storage.local.set({ [STORAGE_KEYS.NOTES]: notes });
     });
 
-    parent.appendChild(noteSec);
+    // Outside the re-rendered seller box when possible, so the note field is not wiped.
+    const island = parent.closest('astro-island');
+    if (island) {
+        island.after(noteSec);
+    } else {
+        parent.appendChild(noteSec);
+    }
 }
 
 function injectSparpilotWidget() {
@@ -688,14 +878,14 @@ function injectSparpilotWidget() {
     const isCarCategory = breadcrumbs && (breadcrumbs.textContent.toLowerCase().includes('auto') || breadcrumbs.textContent.toLowerCase().includes('fahrzeug'));
 
     let linksHtml = `
-        <a href="https://www.google.com/search?tbm=shop&q=${query}" target="_blank" class="ka-compare-link">🛍️ Google Shopping</a>
-        <a href="https://geizhals.de/?fs=${query}" target="_blank" class="ka-compare-link">🏷️ Geizhals</a>
-        <a href="https://www.ebay.de/sch/i.html?_nkw=${query}" target="_blank" class="ka-compare-link">🤝 eBay</a>
-        <a href="https://www.amazon.de/s?k=${query}" target="_blank" class="ka-compare-link">📦 Amazon</a>
+        <a href="https://www.google.com/search?tbm=shop&q=${query}" target="_blank" class="ka-compare-link">${kaIcon('shoppingBag', 13)}Google Shopping</a>
+        <a href="https://geizhals.de/?fs=${query}" target="_blank" class="ka-compare-link">${kaIcon('tag', 13)}Geizhals</a>
+        <a href="https://www.ebay.de/sch/i.html?_nkw=${query}" target="_blank" class="ka-compare-link">${kaIcon('gavel', 13)}eBay</a>
+        <a href="https://www.amazon.de/s?k=${query}" target="_blank" class="ka-compare-link">${kaIcon('package', 13)}Amazon</a>
     `;
 
     if (isCarCategory) {
-        linksHtml += `<a href="https://www.mobile.de/suchen.html?vc=Car&kw=${query}" target="_blank" class="ka-compare-link" style="border-color:#b91c1c; color:#b91c1c;">🚗 mobile.de</a>`;
+        linksHtml += `<a href="https://www.mobile.de/suchen.html?vc=Car&kw=${query}" target="_blank" class="ka-compare-link" style="border-color:#b91c1c; color:#b91c1c;">${kaIcon('car', 13)}mobile.de</a>`;
     }
 
     widget.innerHTML = `
@@ -711,26 +901,94 @@ function injectSparpilotWidget() {
     titleEl.parentNode.insertBefore(widget, titleEl.nextSibling);
 }
 
-// Trigger sequential downloads via background script
-function triggerImageDownloads(adId) {
-    const imgEls = document.querySelectorAll('.imagegallery-image img, .imagegallery-slide img, #viewad-image, .imagegallery img');
-    const images = Array.from(imgEls)
-        .map(img => img.src || img.dataset.src || img.getAttribute('data-img-src'))
-        .filter(Boolean)
-        .map(src => src.replace(/_1\.JPG/i, '_9.JPG')); // Ensure high-res version is fetched
+// Largest image size Kleinanzeigen serves for gallery images.
+const FULL_SIZE_IMAGE_RULE = '$_59';
 
-    if (images.length === 0) {
-        alert("Keine Bilder zum Downloaden gefunden!");
+function toFullSizeImageUrl(src) {
+    return src.replace(/rule=\$_\d+/i, `rule=${FULL_SIZE_IMAGE_RULE}`);
+}
+
+// All images of the ad. The gallery on the page loads its slides one by one (only the first
+// image is in the page at first), so the ad page is fetched again to get the complete list.
+async function collectAdImages(adId) {
+    const byPath = new Map(); // image path (without size rule) -> URL, keeps order and drops duplicates
+    const add = (src) => {
+        if (!src || !src.includes('img.kleinanzeigen.de')) return;
+        const url = src;
+        const key = url.split('?')[0];
+        if (!byPath.has(key)) byPath.set(key, url);
+    };
+
+    try {
+        const data = await fetchDetailData(window.location.href);
+        data.fullImages.forEach(add);
+    } catch (e) {
+        console.warn("KA Plus: Could not fetch the full image list, using the images on the page.", e);
+    }
+
+    document.querySelectorAll('.imagegallery-image img, .imagegallery-slide img, #viewad-image, .imagegallery img')
+        .forEach(img => add(toFullSizeImageUrl(img.currentSrc || img.src || img.dataset.src || img.getAttribute('data-img-src') || '')));
+
+    return Array.from(byPath.values());
+}
+
+// Saves all images of the ad: one question for the target folder (image-saver.js), then a
+// subfolder "Kleinanzeigen_<adId>" is created there and every image is written into it.
+async function triggerImageDownloads(adId, btn) {
+    // The folder picker needs the click's user gesture, so it comes first. Cancel = do nothing.
+    let dirHandle = null;
+    try {
+        dirHandle = await kaPickTargetFolder();
+    } catch (e) {
         return;
     }
 
-    chrome.runtime.sendMessage({
-        action: 'download_images',
-        images: Array.from(new Set(images)), // remove duplicates
-        adId: adId
-    }, (res) => {
-        alert(`${images.length} Bilder werden in den Ordner 'Kleinanzeigen_${adId}' geladen.`);
-    });
+    if (btn) flashButton(btn, 'loader', 'Lade Bilder...', 120000);
+
+    try {
+        const images = await collectAdImages(adId);
+        if (images.length === 0) {
+            if (btn) flashButton(btn, 'alertCircle', 'Keine Bilder');
+            return;
+        }
+
+        const result = await kaSaveImages(`Kleinanzeigen_${adId}`, images, dirHandle, (done, total) => {
+            if (btn) flashButton(btn, 'loader', `Bild ${done}/${total}...`, 120000);
+        });
+
+        if (!btn) return;
+        if (result.saved === 0) {
+            flashButton(btn, 'alertCircle', 'Fehler beim Laden', 3000);
+        } else {
+            const label = result.saved === 1 ? '1 Bild gespeichert' : `${result.saved} Bilder gespeichert`;
+            flashButton(btn, 'checkCircle', result.failed ? `${label} (${result.failed} fehlgeschlagen)` : label, 3000);
+        }
+    } catch (e) {
+        console.error("KA Plus: Saving the images failed", e);
+        if (btn) flashButton(btn, 'alertCircle', 'Speichern fehlgeschlagen', 3000);
+    }
+}
+
+// Short confirmation on a button instead of an alert: the button shows a check mark and a new
+// label for a moment and then returns to normal.
+const flashTimers = new WeakMap();
+function flashButton(btn, iconName, text, durationMs = 1800) {
+    if (!btn.dataset.kaIdleIcon) {
+        btn.dataset.kaIdleIcon = btn.dataset.kaIcon || '';
+        btn.dataset.kaIdleLabel = btn.textContent.trim();
+    }
+    clearTimeout(flashTimers.get(btn));
+    kaSetIconLabel(btn, iconName, text, 20);
+    btn.classList.remove('ka-btn-flash');
+    if (iconName !== 'loader') { // progress updates stay calm, only results animate
+        void btn.offsetWidth; // restart the animation when clicked again
+        btn.classList.add('ka-btn-flash');
+    }
+
+    flashTimers.set(btn, setTimeout(() => {
+        btn.classList.remove('ka-btn-flash');
+        kaSetIconLabel(btn, btn.dataset.kaIdleIcon, btn.dataset.kaIdleLabel, 20);
+    }, durationMs));
 }
 
 // Save current details as posting template
@@ -754,7 +1012,6 @@ async function saveAdAsTemplate() {
 
     templates.push(newTpl);
     await chrome.storage.local.set({ [STORAGE_KEYS.TEMPLATES]: templates });
-    alert("Diese Anzeige wurde erfolgreich als Vorlage gespeichert!");
 }
 
 function extractKeyDetails() {
@@ -795,12 +1052,13 @@ function handleCreateListingPage() {
     `;
 
     templates.forEach((tpl, index) => {
-        selectHtml += `<option value="${index}">${tpl.title} (${tpl.price ? tpl.price + '€' : 'VB'})</option>`;
+        // Template titles come from scraped ads: escape them before they go into HTML.
+        selectHtml += `<option value="${index}">${escapeHtml(tpl.title)} (${tpl.price ? escapeHtml(tpl.price) + '€' : 'VB'})</option>`;
     });
     selectHtml += `</select>`;
 
     selectDiv.innerHTML = `
-        <span class="ka-template-label">⚡ Vorlagen-Manager:</span>
+        <span class="ka-template-label">${kaIcon('clipboardList', 15)}Vorlagen-Manager:</span>
         ${selectHtml}
     `;
 
@@ -861,7 +1119,7 @@ function handleMyAdsPage() {
 
         const republishBtn = document.createElement('button');
         republishBtn.className = 'btn-secondary ka-republish-btn';
-        republishBtn.innerText = '🔄 Neu einstellen';
+        kaSetIconLabel(republishBtn, 'refresh', 'Neu einstellen', 13);
         republishBtn.style.padding = '4px 8px';
         republishBtn.style.fontSize = '12px';
         republishBtn.style.margin = '4px';
@@ -968,7 +1226,7 @@ function injectExporterButton() {
     const btn = document.createElement('button');
     btn.className = 'ka-export-btn';
     btn.id = 'ka-export-results-btn';
-    btn.innerHTML = '📊 Ergebnisse exportieren (CSV)';
+    kaSetIconLabel(btn, 'sheet', 'Ergebnisse exportieren (CSV)', 14);
     btn.onclick = () => exportSearchResults();
 
     btnContainer.appendChild(btn);
@@ -976,7 +1234,9 @@ function injectExporterButton() {
 }
 
 function exportSearchResults() {
-    const ads = document.querySelectorAll('article[data-adid], article.aditem');
+    // Results the user chose not to see (other locations) are not exported either.
+    const ads = Array.from(document.querySelectorAll('article[data-adid], article.aditem'))
+        .filter(ad => !ad.closest('.ka-nearby-hidden'));
     if (ads.length === 0) {
         alert("Keine Suchergebnisse zum Exportieren gefunden!");
         return;
@@ -1036,7 +1296,20 @@ async function markAsSeen(adId) {
 async function hideAd(adId, element) {
     if (!hiddenAds.includes(adId)) {
         hiddenAds.push(adId);
-        await chrome.storage.local.set({ [STORAGE_KEYS.HIDDEN_ADS]: hiddenAds });
+
+        // Remember title and link, so the popup can list what was hidden and offer an undo.
+        const titleEl = element.querySelector('.aditem-main--middle--title-container a, h2 a, h3 a, a.ellipsis');
+        const data = await chrome.storage.local.get(STORAGE_KEYS.HIDDEN_META);
+        const meta = data[STORAGE_KEYS.HIDDEN_META] || {};
+        meta[adId] = {
+            title: titleEl ? titleEl.textContent.trim().slice(0, 200) : '',
+            url: titleEl ? titleEl.getAttribute('href') : ''
+        };
+
+        await chrome.storage.local.set({
+            [STORAGE_KEYS.HIDDEN_ADS]: hiddenAds,
+            [STORAGE_KEYS.HIDDEN_META]: meta
+        });
         hideListingElement(element);
     }
 }
@@ -1049,6 +1322,12 @@ async function blockUser(userId, userName) {
             location.reload(); // Reload page to filter blocked user's ads
         }
     }
+}
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function getAdIdFromUrl(path) {
@@ -1140,24 +1419,22 @@ function initScrollListener() {
 let consecutiveAutoLoads = 0;
 const MAX_CONSECUTIVE_AUTO_LOADS = 5;
 
+let infiniteScrollRetryAfter = 0; // timestamp: no new fetch before this time after a failure
+
 function checkScrollTrigger(isAutoTrigger = false) {
     if (infiniteScrollLoading || !settings.enableInfiniteScroll || !nextPageUrl) {
         return;
     }
+    if (Date.now() < infiniteScrollRetryAfter) return;
 
     if (isAutoTrigger && consecutiveAutoLoads >= MAX_CONSECUTIVE_AUTO_LOADS) {
         console.log("KA Plus: Max consecutive auto-loads reached, pausing auto-fetch.");
         let spinner = document.getElementById('ka-infinite-spinner');
         if (spinner) {
-            spinner.innerHTML = '⚠️ Viele Inserate ausgeblendet. <a href="#" id="ka-trigger-force-load" style="color: var(--ka-primary); text-decoration: underline; font-weight: bold;">Mehr laden</a>';
-            const forceBtn = document.getElementById('ka-trigger-force-load');
-            if (forceBtn) {
-                forceBtn.onclick = (e) => {
-                    e.preventDefault();
-                    consecutiveAutoLoads = 0; // reset
-                    loadNextPage();
-                };
-            }
+            setSpinnerStatus(spinner, 'alertTriangle', 'Viele Inserate ausgeblendet.', 'Mehr laden', () => {
+                consecutiveAutoLoads = 0; // reset
+                loadNextPage();
+            });
         }
         return;
     }
@@ -1270,14 +1547,33 @@ async function loadNextPage() {
         spinner.style.padding = '20px';
         spinner.style.fontSize = '14px';
         spinner.style.color = '#64748b';
-        spinner.innerHTML = '🔄 Lade nächste Seite...';
         parentContainer.parentNode.insertBefore(spinner, parentContainer.nextSibling);
     }
-    spinner.innerHTML = '🔄 Lade nächste Seite...';
+    setSpinnerStatus(spinner, 'loader', 'Lade nächste Seite...');
     spinner.style.display = 'block';
 
     try {
-        const res = await fetch(currentUrlToFetch);
+        // Always fetch from the page's own origin (avoids cross-origin "Failed to fetch"
+        // when a link points to kleinanzeigen.de without www or similar).
+        const fetchUrl = new URL(currentUrlToFetch, window.location.origin);
+        fetchUrl.protocol = window.location.protocol;
+        fetchUrl.host = window.location.host;
+
+        // Retry transient network errors a few times before giving up.
+        let res = null;
+        let lastErr = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+                res = await fetch(fetchUrl.href, { credentials: 'same-origin' });
+                if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429)) break;
+                lastErr = new Error("HTTP error " + res.status);
+            } catch (e) {
+                lastErr = e;
+            }
+            res = null;
+            await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
+        }
+        if (!res) throw lastErr || new Error("Network error");
         if (!res.ok) throw new Error("HTTP error " + res.status);
         
         const html = await res.text();
@@ -1298,7 +1594,7 @@ async function loadNextPage() {
                 // No real ads found — we've hit the end
                 console.log("KA Plus: Fetched page contains no ads. End of results.");
                 nextPageUrl = null;
-                spinner.innerHTML = '✨ Keine weiteren Anzeigen gefunden.';
+                setSpinnerStatus(spinner, 'checkCircle', 'Keine weiteren Anzeigen gefunden.');
                 return;
             }
 
@@ -1345,15 +1641,38 @@ async function loadNextPage() {
             spinner.style.display = 'none';
         } else {
             nextPageUrl = null;
-            spinner.innerHTML = '✨ Keine weiteren Anzeigen gefunden.';
+            setSpinnerStatus(spinner, 'checkCircle', 'Keine weiteren Anzeigen gefunden.');
             console.log("KA Plus: No more pages to load.");
         }
     } catch (err) {
-        console.error("KA Plus: Failed to load next page", err);
-        spinner.innerHTML = '❌ Fehler beim Laden der nächsten Seite. Bitte nach unten scrollen zum Erneut-Versuchen.';
+        console.warn("KA Plus: Failed to load next page", err);
         nextPageUrl = currentUrlToFetch; // Restore link to retry
+        infiniteScrollRetryAfter = Date.now() + 15000; // no retry flood while scrolling
+        setSpinnerStatus(spinner, 'alertCircle', 'Fehler beim Laden der nächsten Seite.', 'Erneut versuchen', () => {
+            infiniteScrollRetryAfter = 0;
+            loadNextPage();
+        });
     } finally {
         infiniteScrollLoading = false;
+    }
+}
+
+// Status line below the result list: icon, message and an optional action link.
+function setSpinnerStatus(spinner, iconName, message, actionText = null, onAction = null) {
+    spinner.replaceChildren();
+    const spin = iconName === 'loader' ? 'ka-icon-spin' : '';
+    spinner.insertAdjacentHTML('afterbegin', kaIcon(iconName, 16, spin));
+    spinner.append(document.createTextNode(' ' + message));
+    if (actionText && onAction) {
+        const link = document.createElement('a');
+        link.href = '#';
+        link.className = 'ka-spinner-action';
+        link.textContent = actionText;
+        link.onclick = (e) => {
+            e.preventDefault();
+            onAction();
+        };
+        spinner.append(' ', link);
     }
 }
 

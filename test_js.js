@@ -26,7 +26,8 @@ global.chrome = {
                 if (cb) cb();
                 return Promise.resolve();
             }
-        }
+        },
+        onChanged: { addListener: () => {} }
     }
 };
 
