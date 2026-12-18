@@ -63,6 +63,29 @@
             </div>
 
             <div class="settings-group">
+                <label class="toggle-container" title="Zeigt die Zufriedenheit des Verkäufers (TOP, OK, Naja) direkt in der Anzeige an.">
+                    <span class="toggle-label">Verkäufer-Bewertung anzeigen <span class="new-tag" data-feature="showSellerRating" hidden>Neu</span></span>
+                    <input type="checkbox" id="opt-show-rating" role="switch">
+                    <span class="toggle-slider"></span>
+                </label>
+                <label class="toggle-container" title="Blendet Anzeigen von Verkäufern mit den gewählten Bewertungen aus.">
+                    <span class="toggle-label">Nach Verkäufer-Bewertung filtern <span class="new-tag" data-feature="enableRatingFilter" hidden>Neu</span></span>
+                    <input type="checkbox" id="opt-rating-filter" role="switch">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+
+            <fieldset id="rating-filter-fields" class="form-group rating-filter is-disabled" disabled>
+                <legend>Ausblenden bei:</legend>
+                <div class="rating-options">
+                    <label class="rating-option"><input type="checkbox" data-rating="top">TOP</label>
+                    <label class="rating-option"><input type="checkbox" data-rating="ok">OK</label>
+                    <label class="rating-option"><input type="checkbox" data-rating="naja">Naja</label>
+                    <label class="rating-option"><input type="checkbox" data-rating="none">Keine Bewertung</label>
+                </div>
+            </fieldset>
+
+            <div class="settings-group">
                 <label class="toggle-container">
                     <span class="toggle-label">Titel-Filter <span class="new-tag" data-feature="enableTitleFilter" hidden>Neu</span></span>
                     <input type="checkbox" id="opt-title-filter" role="switch">

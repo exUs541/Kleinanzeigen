@@ -14,7 +14,7 @@ const STORAGE_KEYS = {
 };
 
 // Features that show a "Neu" tag in the popup until the user touches their switch once.
-const NEW_FEATURES = ['hideNearbyResults', 'enableTitleFilter'];
+const NEW_FEATURES = ['hideNearbyResults', 'enableTitleFilter', 'showSellerRating', 'enableRatingFilter'];
 
 const DEFAULT_SETTINGS = {
     hideSponsored: true,
@@ -28,6 +28,9 @@ const DEFAULT_SETTINGS = {
     enableNotes: true,
     enableInfiniteScroll: true,
     hideNearbyResults: false,
+    showSellerRating: false,
+    enableRatingFilter: false,
+    hiddenRatings: { top: false, ok: false, naja: false, none: false },
     chatSnippets: [
         "Hallo, ist das noch zu haben?",
         "Ich habe Interesse daran. Wann könnte ich es abholen?",
@@ -149,6 +152,14 @@ async function saveSettings() {
     await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: currentSettings });
 }
 
+// The rating groups can only be chosen while the rating filter is switched on.
+function renderRatingFilterState() {
+    const on = document.getElementById('opt-rating-filter').checked;
+    const fields = document.getElementById('rating-filter-fields');
+    fields.classList.toggle('is-disabled', !on);
+    fields.disabled = !on;
+}
+
 // 4. Update UI Fields and Lists
 async function updateUI() {
     // A. Bind Checkboxes and Textarea with values
@@ -159,7 +170,14 @@ async function updateUI() {
     document.getElementById('opt-title-filter').checked = currentSettings.enableTitleFilter;
     document.getElementById('blacklist-input').value = currentSettings.blacklistKeywords.join('\n');
     renderTitleFilterState();
-    
+    document.getElementById('opt-show-rating').checked = currentSettings.showSellerRating;
+    document.getElementById('opt-rating-filter').checked = currentSettings.enableRatingFilter;
+    const hiddenRatings = { ...DEFAULT_SETTINGS.hiddenRatings, ...currentSettings.hiddenRatings };
+    document.querySelectorAll('#rating-filter-fields input[data-rating]').forEach(input => {
+        input.checked = Boolean(hiddenRatings[input.dataset.rating]);
+    });
+    renderRatingFilterState();
+
     document.getElementById('opt-image-previews').checked = currentSettings.enableImagePreviews;
     document.getElementById('opt-enable-maps').checked = currentSettings.enableMaps;
     document.getElementById('opt-price-compare').checked = currentSettings.enablePriceCompare;
@@ -211,6 +229,19 @@ function bindSettingsControls() {
     bindToggle('opt-hide-nearby', 'hideNearbyResults');
     document.getElementById('opt-title-filter').addEventListener('change', renderTitleFilterState);
     bindToggle('opt-title-filter', 'enableTitleFilter');
+    bindToggle('opt-show-rating', 'showSellerRating');
+    document.getElementById('opt-rating-filter').addEventListener('change', renderRatingFilterState);
+    bindToggle('opt-rating-filter', 'enableRatingFilter');
+    document.querySelectorAll('#rating-filter-fields input[data-rating]').forEach(input => {
+        input.onchange = async () => {
+            currentSettings.hiddenRatings = {
+                ...DEFAULT_SETTINGS.hiddenRatings,
+                ...currentSettings.hiddenRatings,
+                [input.dataset.rating]: input.checked
+            };
+            await saveSettings();
+        };
+    });
     
     bindToggle('opt-image-previews', 'enableImagePreviews');
     bindToggle('opt-enable-maps', 'enableMaps');

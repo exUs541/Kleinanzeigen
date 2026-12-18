@@ -25,6 +25,9 @@ const DEFAULT_SETTINGS = {
     enableNotes: true,
     enableInfiniteScroll: true,
     hideNearbyResults: false,
+    showSellerRating: false,
+    enableRatingFilter: false,
+    hiddenRatings: { top: false, ok: false, naja: false, none: false },
     chatSnippets: [
         "Hallo, ist das noch zu haben?",
         "Ich habe Interesse daran. Wann könnte ich es abholen?",
@@ -40,8 +43,9 @@ let seenAds = [];
 let templates = [];
 let notes = {};
 
-// In-memory cache for fetched details (to prevent spamming fetch calls)
-const detailCache = new Map();
+// One request per ad detail page, shared by the hover slideshow and the seller rating queue.
+// Detail pages are large (~1.7 MB), so each one is fetched at most once per page view.
+const adDetailRequests = new Map();
 const hoverTimers = new Map();
 let infiniteScrollInitialized = false;
 let isInitialized = false;
@@ -311,9 +315,14 @@ function handleAdLists() {
         // 7. Inject Listing Cards Controls
         injectListingControls(ad, adId, userId, userName, mapLink);
 
-        // 8. Load Previews & Badges on Hover
+        // 8. Image slideshow on hover
         if (settings.enableImagePreviews) {
             setupHoverPreview(ad, adId, titleEl?.href);
+        }
+
+        // 8b. Seller rating (chip and/or filter), loaded when the card comes near the viewport
+        if (onSearchPage) {
+            watchSellerRating(ad, adId, titleEl?.href);
         }
 
         // 9. Display Saved Note if present
@@ -463,15 +472,6 @@ function setupHoverPreview(ad, adId, detailUrl) {
     let current = 0;
     let paused = false;
 
-    const getDetails = async () => {
-        let data = detailCache.get(adId);
-        if (!data) {
-            data = await fetchDetailData(detailUrl);
-            detailCache.set(adId, data);
-        }
-        return data;
-    };
-
     const showImage = (images, index) => {
         current = index;
         imgEl.removeAttribute('srcset'); // srcset would override the src we set below
@@ -494,22 +494,12 @@ function setupHoverPreview(ad, adId, detailUrl) {
         }
     };
 
-    // Seller badge: loaded when the mouse enters the listing (not only the image).
-    ad.addEventListener('mouseenter', async () => {
-        try {
-            const data = await getDetails();
-            if (data.sellerAge || data.sellerRating) renderSellerBadge(ad, data.sellerAge, data.sellerRating);
-        } catch (e) {
-            console.error("KA Plus: Hover fetch failed", e);
-        }
-    });
-
     imgContainer.addEventListener('mouseenter', () => {
         hovering = true;
         startTimer = setTimeout(async () => {
             let data;
             try {
-                data = await getDetails();
+                data = await getAdDetails(adId, detailUrl);
             } catch (e) {
                 console.error("KA Plus: Hover fetch failed", e);
                 return;
@@ -557,24 +547,51 @@ function decodeAstroProps(value) {
     return value;
 }
 
-function extractImageListFromPageData(doc) {
-    const empty = { images: [], fullImages: [] };
+// Seller satisfaction levels as the page data names them (badge "rating").
+const RATING_LEVELS = [0, 1, 2]; // 0 = Naja, 1 = OK, 2 = TOP
+
+function readRatingLevel(userBadges) {
+    if (!Array.isArray(userBadges)) return null;
+    const level = userBadges.find(b => b && b.name === 'rating')?.level;
+    return RATING_LEVELS.includes(level) ? level : null;
+}
+
+// Older detail page layout (still served for some ads): the rating is a badge in the seller box,
+// e.g. <span class="userbadges-profile-rating"><i class="icon-rating-tag-1"></i>OK Zufriedenheit</span>.
+function readRatingFromMarkup(doc) {
+    const badge = doc.querySelector('.userbadges-profile-rating');
+    if (!badge) return null;
+    const level = Number(badge.querySelector('[class*="icon-rating-tag-"]')?.className.match(/icon-rating-tag-(\d)/)?.[1]);
+    if (RATING_LEVELS.includes(level)) return level;
+    const text = badge.textContent.toLowerCase();
+    if (text.includes('top')) return 2;
+    if (text.includes('ok')) return 1;
+    if (text.includes('naja')) return 0;
+    return null;
+}
+
+// Image list and seller rating from the page data. rating: 0, 1, 2 or null (no rating).
+function extractAdPageData(doc) {
+    const result = { images: [], fullImages: [], rating: null };
     for (const island of doc.querySelectorAll('astro-island[props]')) {
         const raw = island.getAttribute('props');
-        if (!raw.includes('imageList')) continue;
+        if (!raw.includes('imageDetails')) continue;
         try {
-            const list = decodeAstroProps(JSON.parse(raw))?.data?.imageDetails?.imageList;
-            if (!Array.isArray(list) || list.length === 0) continue;
-            const pick = (item, ...keys) => keys.map(k => item[k]).find(Boolean);
-            return {
-                images: list.map(i => pick(i, 'xLargeUrl', 'largeUrl')).filter(Boolean),
-                fullImages: list.map(i => pick(i, 'xxLargeUrl', 'xLargeUrl', 'largeUrl')).filter(Boolean)
-            };
+            const details = decodeAstroProps(JSON.parse(raw))?.data?.imageDetails;
+            if (!details) continue;
+            const list = details.imageList;
+            if (Array.isArray(list) && list.length > 0) {
+                const pick = (item, ...keys) => keys.map(k => item[k]).find(Boolean);
+                result.images = list.map(i => pick(i, 'xLargeUrl', 'largeUrl')).filter(Boolean);
+                result.fullImages = list.map(i => pick(i, 'xxLargeUrl', 'xLargeUrl', 'largeUrl')).filter(Boolean);
+            }
+            result.rating = readRatingLevel(details.userBadges);
+            return result;
         } catch (e) {
-            console.warn("KA Plus: Could not read the image list from the page data", e);
+            console.warn("KA Plus: Could not read the page data", e);
         }
     }
-    return empty;
+    return result;
 }
 
 async function fetchDetailData(url) {
@@ -583,8 +600,8 @@ async function fetchDetailData(url) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
 
-    // 1. Extract Images: the complete list from the page data, else whatever the gallery shows
-    let { images: uniqueImages, fullImages } = extractImageListFromPageData(doc);
+    // Images: the complete list from the page data, else whatever the gallery shows
+    let { images: uniqueImages, fullImages, rating } = extractAdPageData(doc);
     if (uniqueImages.length === 0) {
         const imgEls = doc.querySelectorAll('.imagegallery-image img, .imagegallery-slide img, #viewad-image, .imagegallery img');
         uniqueImages = Array.from(new Set(Array.from(imgEls)
@@ -593,24 +610,146 @@ async function fetchDetailData(url) {
             .map(toFullSizeImageUrl)));
         fullImages = uniqueImages;
     }
+    if (rating === null) rating = readRatingFromMarkup(doc);
 
-    // 2. Extract Seller registration date & satisfaction rating
-    let sellerAge = '';
-    let sellerRating = '';
+    return { images: uniqueImages, fullImages, rating };
+}
 
-    const textNodes = Array.from(doc.querySelectorAll('#viewad-contact, .userprofile-details, aside'));
-    textNodes.forEach(el => {
-        const text = el.textContent;
-        // Match registration: "Aktiv seit 12.03.2018"
-        const ageMatch = text.match(/Aktiv seit\s+([0-9.]+)/i);
-        if (ageMatch) sellerAge = ageMatch[1];
-        
-        // Match satisfaction: "Zufriedenheit: Hoch"
-        const ratingMatch = text.match(/Zufriedenheit:\s+(\w+)/i) || text.match(/(Sehr)?\s*(Zufrieden)/i);
-        if (ratingMatch) sellerRating = ratingMatch[0].trim();
-    });
+// Fetches an ad's detail data once; parallel callers share the same request.
+function getAdDetails(adId, url) {
+    let request = adDetailRequests.get(adId);
+    if (!request) {
+        request = fetchDetailData(url).then(data => {
+            cacheRating(adId, data.rating);
+            return data;
+        });
+        request.catch(() => adDetailRequests.delete(adId)); // allow a retry after a failure
+        adDetailRequests.set(adId, request);
+    }
+    return request;
+}
 
-    return { images: uniqueImages, fullImages, sellerAge, sellerRating };
+/**
+ * ==========================================
+ * SELLER RATING (search result cards)
+ * ==========================================
+ * The rating is only on the detail page, so cards are queued when they come near the
+ * viewport and fetched a few at a time. Results are kept per tab in sessionStorage.
+ */
+const RATING_CACHE_KEY = 'ka_seller_ratings';
+const RATING_MAX_PARALLEL = 2;
+const RATING_PAUSE_MS = 150;
+const RATING_ROOT_MARGIN = '600px 0px';
+const RATING_CHIPS = {
+    2: { group: 'top', label: 'TOP', icon: 'smile' },
+    1: { group: 'ok', label: 'OK', icon: 'meh' },
+    0: { group: 'naja', label: 'Naja', icon: 'frown' }
+};
+
+let ratingCache = null;
+let ratingObserver = null;
+let ratingActive = 0;
+const ratingQueue = [];
+const ratingTargets = new WeakMap(); // card -> { adId, url }
+
+function needsSellerRating() {
+    return settings.showSellerRating || settings.enableRatingFilter;
+}
+
+function getRatingCache() {
+    if (!ratingCache) {
+        try {
+            ratingCache = JSON.parse(sessionStorage.getItem(RATING_CACHE_KEY)) || {};
+        } catch (e) {
+            ratingCache = {};
+        }
+    }
+    return ratingCache;
+}
+
+// undefined = not loaded yet, null = seller has no rating, 0-2 = level
+function getCachedRating(adId) {
+    const cache = getRatingCache();
+    return Object.prototype.hasOwnProperty.call(cache, adId) ? cache[adId] : undefined;
+}
+
+function cacheRating(adId, rating) {
+    const cache = getRatingCache();
+    cache[adId] = rating ?? null;
+    try {
+        sessionStorage.setItem(RATING_CACHE_KEY, JSON.stringify(cache));
+    } catch (e) {
+        // Storage full or blocked: the in-memory cache still works for this page view.
+    }
+}
+
+function watchSellerRating(ad, adId, url) {
+    if (!needsSellerRating() || !url) return;
+
+    const cached = getCachedRating(adId);
+    if (cached !== undefined) {
+        applySellerRating(ad, cached);
+        return;
+    }
+
+    if (!ratingObserver) {
+        ratingObserver = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                if (!entry.isIntersecting) return;
+                ratingObserver.unobserve(entry.target);
+                ratingQueue.push(entry.target);
+            });
+            pumpRatingQueue();
+        }, { rootMargin: RATING_ROOT_MARGIN });
+    }
+    ratingTargets.set(ad, { adId, url });
+    ratingObserver.observe(ad);
+}
+
+function pumpRatingQueue() {
+    while (ratingActive < RATING_MAX_PARALLEL && ratingQueue.length > 0) {
+        const ad = ratingQueue.shift();
+        const target = ratingTargets.get(ad);
+        if (!target || !ad.isConnected) continue;
+
+        ratingActive++;
+        getAdDetails(target.adId, target.url)
+            .then(data => applySellerRating(ad, data.rating))
+            .catch(e => console.warn("KA Plus: Could not load the seller rating", e))
+            .finally(() => setTimeout(() => {
+                ratingActive--;
+                pumpRatingQueue();
+            }, RATING_PAUSE_MS));
+    }
+}
+
+function applySellerRating(ad, rating) {
+    const group = RATING_CHIPS[rating]?.group || 'none';
+    if (settings.enableRatingFilter && settings.hiddenRatings?.[group]) {
+        hideListingElement(ad);
+        // Fewer visible results may need the next page earlier.
+        if (settings.enableInfiniteScroll && nextPageUrl) checkScrollTrigger(true);
+        return;
+    }
+    if (settings.showSellerRating) renderRatingChip(ad, rating);
+}
+
+// The chip goes at the end of the card's top row (location), so the card keeps its height.
+function renderRatingChip(ad, rating) {
+    const chip = RATING_CHIPS[rating];
+    if (!chip || ad.querySelector('.ka-rating-chip')) return;
+
+    const row = ad.children[1]?.children[0]?.children[0] || ad.querySelector('.aditem-main--top--left');
+    if (!row) return;
+
+    const text = `Zufriedenheit: ${chip.label}`;
+    const el = document.createElement('span');
+    el.className = `ka-rating-chip ka-rating-${chip.group}`;
+    el.title = text;
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', text);
+    kaSetIconLabel(el, chip.icon, chip.label, 12);
+    row.appendChild(el);
 }
 
 function renderImagePreviewDots(container, images, onSelect) {
@@ -636,24 +775,6 @@ function renderImagePreviewDots(container, images, onSelect) {
 
     container.appendChild(dotsDiv);
     return dotsDiv;
-}
-
-function renderSellerBadge(ad, age, rating) {
-    if (ad.querySelector('.ka-seller-info-badge')) return;
-
-    let badgeText = '';
-    if (age) badgeText += `Seit ${age}`;
-    if (rating) badgeText += (badgeText ? ' | ' : '') + rating;
-    if (!badgeText) return;
-
-    // Goes at the end of the text column of the card (below the price), never as a column of its own.
-    const textColumn = ad.children[1]?.querySelector(':scope > .flex-col') || ad.children[1];
-    if (!textColumn) return;
-
-    const badge = document.createElement('span');
-    badge.className = 'ka-seller-info-badge';
-    badge.textContent = badgeText;
-    textColumn.appendChild(badge);
 }
 
 /**

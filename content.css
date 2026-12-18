@@ -427,20 +427,24 @@
     background: #1e293b;
 }
 
-/* Seller Badge display on cards */
-.ka-seller-info-badge {
+/* Seller rating chip in the top row of a search result card */
+.ka-rating-chip {
     display: inline-flex;
-    align-self: flex-start;
+    flex-shrink: 0;
     align-items: center;
-    margin-top: 4px;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    color: #475569;
-    padding: 2px 6px;
+    gap: 3px;
+    margin-left: 8px;
+    padding: 1px 6px;
     border-radius: 4px;
     font-size: 11px;
-    font-weight: 500;
+    font-weight: 600;
+    line-height: 16px;
+    white-space: nowrap;
 }
+.ka-rating-chip svg { flex-shrink: 0; }
+.ka-rating-top { background: #e6f4d7; color: #326916; }
+.ka-rating-ok { background: #fdf1d3; color: #8a5a00; }
+.ka-rating-naja { background: #fde2e1; color: #b42318; }
 
 /* Fade-in animations */
 @keyframes ka-fade-in {
