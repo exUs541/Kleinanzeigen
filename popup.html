@@ -55,11 +55,24 @@
                     <input type="checkbox" id="opt-shift-top" role="switch">
                     <span class="toggle-slider"></span>
                 </label>
+                <label class="toggle-container" title="Blendet den Bereich &quot;Weitere Ergebnisse in anderen Orten&quot; aus, damit nur Treffer im gewählten Umkreis bleiben.">
+                    <span class="toggle-label">Nur Ergebnisse im Umkreis <span class="new-tag" data-feature="hideNearbyResults" hidden>Neu</span></span>
+                    <input type="checkbox" id="opt-hide-nearby" role="switch">
+                    <span class="toggle-slider"></span>
+                </label>
             </div>
 
-            <div class="form-group">
-                <label for="blacklist-input">Titel-Filter</label>
-                <textarea id="blacklist-input" rows="4" placeholder="z. B. defekt, Bastler, Tausch"></textarea>
+            <div class="settings-group">
+                <label class="toggle-container">
+                    <span class="toggle-label">Titel-Filter <span class="new-tag" data-feature="enableTitleFilter" hidden>Neu</span></span>
+                    <input type="checkbox" id="opt-title-filter" role="switch">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+
+            <div id="title-filter-fields" class="form-group is-disabled">
+                <label for="blacklist-input">Gefilterte Wörter</label>
+                <textarea id="blacklist-input" rows="4" placeholder="z. B. defekt, Bastler, Tausch" disabled></textarea>
                 <p class="help">Anzeigen mit diesen Wörtern im Titel werden ausgeblendet. Ein Wort pro Zeile.</p>
             </div>
         </section>
@@ -119,7 +132,7 @@
             <div id="snippets-list" class="list-container snippets-container">
                 <!-- Dynamic chat snippets list -->
             </div>
-            <button id="add-snippet-btn" class="btn-secondary wide">+ Antwort hinzufügen</button>
+            <button id="add-snippet-btn" class="btn-secondary wide">Antwort hinzufügen</button>
         </section>
 
         <!-- Blocked users -->
@@ -128,6 +141,12 @@
             <div id="blocked-list" class="list-container">
                 <div class="empty-state">Keine Verkäufer blockiert</div>
             </div>
+
+            <h2 class="caption">Ausgeblendete Anzeigen</h2>
+            <div id="hidden-list" class="list-container">
+                <div class="empty-state">Keine Anzeigen ausgeblendet</div>
+            </div>
+            <p class="help">Wiederhergestellte Anzeigen erscheinen nach dem Neuladen der Seite wieder.</p>
         </section>
     </main>
 
@@ -144,6 +163,7 @@
       <a class="footer-feedback" href="https://chromewebstore.google.com/detail/kleinanzeigen-plus/mnfgejplbhbkedcolciflhihgokpjnnd/support" target="_blank" rel="noopener noreferrer">Feedback</a>
     </footer>
 
+    <script src="icons.js"></script>
     <script src="popup.js"></script>
 </body>
 </html>

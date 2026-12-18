@@ -263,3 +263,27 @@ textarea:focus, input[type="text"]:focus { outline: none; border-color: var(--ac
   .support-btn svg { color: #fb7185; }
   .support-btn:hover svg { color: var(--on-accent); }
 }
+
+/* "Neu" tag next to a feature that was just added */
+.new-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+    vertical-align: 1px;
+}
+.new-tag[hidden] { display: none; }
+
+.btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+
+.form-group.is-disabled { opacity: .5; }
+.form-group.is-disabled textarea { cursor: not-allowed; }
+
+.hidden-ad-link { color: inherit; text-decoration: none; }
+.hidden-ad-link:hover { text-decoration: underline; }

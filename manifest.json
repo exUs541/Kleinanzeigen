@@ -4,8 +4,7 @@
   "version": "1.2.1",
   "description": "Kleinanzeigen.de komfortabler nutzen: endlos scrollen, Werbung und Inserate ausblenden, Notizen, Preisvergleich, Bilder laden.",
   "permissions": [
-    "storage",
-    "downloads"
+    "storage"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -24,6 +23,8 @@
         "https://www.kleinanzeigen.de/*"
       ],
       "js": [
+        "icons.js",
+        "image-saver.js",
         "content.js"
       ],
       "css": [
