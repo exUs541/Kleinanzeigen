@@ -515,3 +515,41 @@
 @media (prefers-reduced-motion: reduce) {
     .ka-detail-btn.ka-btn-flash { animation: none; }
 }
+
+/* Inline confirmation (check mark / X) that replaces confirm() dialogs */
+.ka-confirm {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    vertical-align: middle;
+    animation: ka-confirm-in .15s ease-out;
+}
+.ka-confirm-text { font-size: 12px; font-weight: 600; color: #b91c1c; white-space: nowrap; }
+.ka-confirm-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    font: inherit;
+    line-height: 1;
+}
+/* The site styles plain buttons; keep the pair compact. */
+.ka-confirm .ka-confirm-btn { box-sizing: border-box; width: 22px; height: 22px; min-width: 0; min-height: 0; margin: 0; flex: 0 0 auto; }
+.ka-confirm { margin: 0 4px; }
+.ka-confirm-ok { border: 1px solid #326916; background: #326916; color: #fff; }
+.ka-confirm-ok:hover { background: #24500f; }
+.ka-confirm-cancel { border: 1px solid #fca5a5; background: #fff; color: #b91c1c; }
+.ka-confirm-cancel:hover { background: #fee2e2; }
+.ka-confirm-btn:focus-visible { outline: 2px solid #326916; outline-offset: 1px; }
+@keyframes ka-confirm-in {
+    from { opacity: 0; transform: scale(.85); }
+    to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ka-confirm { animation: none; }
+}

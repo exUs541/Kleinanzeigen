@@ -279,26 +279,47 @@ function bindSettingsControls() {
     };
 
     // Clear lists & settings buttons
-    document.getElementById('clear-seen').onclick = async () => {
-        if (confirm('Gesehen-Liste wirklich leeren?')) {
+    const clearSeen = document.getElementById('clear-seen');
+    clearSeen.onclick = () => kaArmConfirm(clearSeen, {
+        label: 'Gesehen-Liste leeren',
+        onConfirm: async () => {
             await chrome.storage.local.set({ [STORAGE_KEYS.SEEN_ADS]: [] });
             await updateUI();
         }
-    };
+    });
 
-    document.getElementById('clear-hidden').onclick = async () => {
-        if (confirm('Ausblend-Liste wirklich leeren?')) {
+    const clearHidden = document.getElementById('clear-hidden');
+    clearHidden.onclick = () => kaArmConfirm(clearHidden, {
+        label: 'Ausblend-Liste leeren',
+        onConfirm: async () => {
             await chrome.storage.local.set({ [STORAGE_KEYS.HIDDEN_ADS]: [], [STORAGE_KEYS.HIDDEN_META]: {} });
             await updateUI();
         }
-    };
+    });
 
-    document.getElementById('reset-settings').onclick = async () => {
-        if (confirm('Möchtest du alle Einstellungen und Vorlagen auf Standard zurücksetzen?')) {
+    const resetBtn = document.getElementById('reset-settings');
+    resetBtn.onclick = () => kaArmConfirm(resetBtn, {
+        label: 'Einstellungen und Vorlagen zurücksetzen',
+        prompt: 'Wirklich zurücksetzen?',
+        onConfirm: async () => {
             currentSettings = { ...DEFAULT_SETTINGS };
             await saveSettings();
             await chrome.storage.local.set({ [STORAGE_KEYS.TEMPLATES]: [] });
             await updateUI();
+        }
+    });
+
+    // The "Ausgeblendet" tile leads to the list of hidden listings.
+    const hiddenTile = document.getElementById('hidden-stat');
+    const openHiddenList = () => {
+        document.querySelector('.tab-btn[data-tab="tab-blocked"]').click();
+        document.getElementById('hidden-list-heading').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    };
+    hiddenTile.onclick = openHiddenList;
+    hiddenTile.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openHiddenList();
         }
     };
 }
@@ -406,8 +427,9 @@ function renderTemplatesList(templates) {
     });
 
     list.querySelectorAll('.delete-tpl-btn').forEach(btn => {
-        btn.onclick = async () => {
-            if (confirm('Diese Vorlage wirklich löschen?')) {
+        btn.onclick = () => kaArmConfirm(btn, {
+            label: 'Vorlage löschen',
+            onConfirm: async () => {
                 const idx = parseInt(btn.dataset.index, 10);
                 const data = await chrome.storage.local.get(STORAGE_KEYS.TEMPLATES);
                 const currentTemplates = data[STORAGE_KEYS.TEMPLATES] || [];
@@ -415,7 +437,7 @@ function renderTemplatesList(templates) {
                 await chrome.storage.local.set({ [STORAGE_KEYS.TEMPLATES]: currentTemplates });
                 updateUI();
             }
-        };
+        });
     });
 }
 

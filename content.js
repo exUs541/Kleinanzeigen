@@ -593,7 +593,7 @@ function injectListingControls(ad, adId, userId, userName, mapLink) {
         blockBtn.onclick = (e) => {
             e.preventDefault();
             e.stopPropagation();
-            blockUser(userId, userName);
+            blockUser(userId, userName, blockBtn, 'Blockieren?');
         };
         controls.appendChild(blockBtn);
     }
@@ -1052,7 +1052,7 @@ function injectBlockNextToName() {
     btn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        blockUser(seller.userId, seller.userName);
+        blockUser(seller.userId, seller.userName, btn);
     };
 
     const followBtn = document.querySelector('#follow-user-button');
@@ -1451,7 +1451,7 @@ function handleMyAdsPage() {
                 return;
             }
 
-            if (confirm("Möchtest du diese Anzeige neu einstellen? (Details kopieren, alte löschen, neue öffnen)")) {
+            kaArmConfirm(republishBtn, { label: 'Anzeige neu einstellen', prompt: 'Neu einstellen?', onConfirm: async () => {
                 try {
                     const data = await fetchDetailData(adLink.href);
                     
@@ -1486,7 +1486,7 @@ function handleMyAdsPage() {
                     console.error("KA Plus: Republish failed", err);
                     alert("Beim Kopieren der Anzeige ist ein Fehler aufgetreten.");
                 }
-            }
+            } });
         };
 
         actionGroup.appendChild(republishBtn);
@@ -1631,14 +1631,18 @@ async function hideAd(adId, element) {
     }
 }
 
-async function blockUser(userId, userName) {
-    if (confirm(`Möchtest du '${userName}' wirklich blockieren? Alle Anzeigen dieses Users werden in Zukunft ausgeblendet.`)) {
-        if (!blockedUsers.some(u => u.id === userId)) {
+// Asks inline at the clicked control (check mark / X), then blocks and reloads the page.
+function blockUser(userId, userName, trigger, prompt = '') {
+    kaArmConfirm(trigger, {
+        label: `${userName} blockieren`,
+        prompt,
+        onConfirm: async () => {
+            if (blockedUsers.some(u => u.id === userId)) return;
             blockedUsers.push({ id: userId, name: userName });
             await chrome.storage.local.set({ [STORAGE_KEYS.BLOCKED_USERS]: blockedUsers });
             location.reload(); // Reload page to filter blocked user's ads
         }
-    }
+    });
 }
 
 function escapeHtml(value) {

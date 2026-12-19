@@ -146,8 +146,10 @@
                     <button id="clear-seen" class="link-btn">Leeren</button>
                 </div>
                 <div class="mini-stat">
-                    <span id="count-hidden" class="value">0</span>
-                    <span class="label">Ausgeblendet</span>
+                    <span id="hidden-stat" class="mini-stat-link" role="button" tabindex="0" title="Ausgeblendete Anzeigen anzeigen">
+                        <span id="count-hidden" class="value">0</span>
+                        <span class="label">Ausgeblendet</span>
+                    </span>
                     <button id="clear-hidden" class="link-btn">Leeren</button>
                 </div>
             </div>
@@ -174,7 +176,7 @@
                 <div class="empty-state">Keine Verkäufer blockiert</div>
             </div>
 
-            <h2 class="caption">Ausgeblendete Anzeigen</h2>
+            <h2 class="caption" id="hidden-list-heading">Ausgeblendete Anzeigen</h2>
             <div id="hidden-list" class="list-container">
                 <div class="empty-state">Keine Anzeigen ausgeblendet</div>
             </div>
@@ -196,6 +198,7 @@
     </footer>
 
     <script src="icons.js"></script>
+    <script src="inline-confirm.js"></script>
     <script src="popup.js"></script>
 </body>
 </html>
