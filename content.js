@@ -48,6 +48,19 @@ let notes = {};
 const adDetailRequests = new Map();
 const hoverTimers = new Map();
 let infiniteScrollInitialized = false;
+
+// Fetches cut off by leaving the page fail with "Failed to fetch"; those are not errors.
+let pageIsUnloading = false;
+window.addEventListener('pagehide', () => { pageIsUnloading = true; });
+
+// Network failures are expected now and then (rate limits, leaving the page). They are logged
+// once per kind at debug level, so the extension's error page is not filled with them.
+const loggedFailures = new Set();
+function logFailureOnce(kind, error) {
+    if (pageIsUnloading || loggedFailures.has(kind)) return;
+    loggedFailures.add(kind);
+    console.debug(`KA Plus: ${kind}`, error);
+}
 let isInitialized = false;
 
 // Initialize all data from storage
@@ -501,7 +514,7 @@ function setupHoverPreview(ad, adId, detailUrl) {
             try {
                 data = await getAdDetails(adId, detailUrl);
             } catch (e) {
-                console.error("KA Plus: Hover fetch failed", e);
+                logFailureOnce("Image preview could not be loaded", e);
                 return;
             }
             const images = data.images;
@@ -572,7 +585,7 @@ function readRatingFromMarkup(doc) {
 
 // Image list and seller rating from the page data. rating: 0, 1, 2 or null (no rating).
 function extractAdPageData(doc) {
-    const result = { images: [], fullImages: [], rating: null };
+    const result = { images: [], fullImages: [], rating: null, found: false };
     for (const island of doc.querySelectorAll('astro-island[props]')) {
         const raw = island.getAttribute('props');
         if (!raw.includes('imageDetails')) continue;
@@ -586,6 +599,7 @@ function extractAdPageData(doc) {
                 result.fullImages = list.map(i => pick(i, 'xxLargeUrl', 'xLargeUrl', 'largeUrl')).filter(Boolean);
             }
             result.rating = readRatingLevel(details.userBadges);
+            result.found = true;
             return result;
         } catch (e) {
             console.warn("KA Plus: Could not read the page data", e);
@@ -595,13 +609,18 @@ function extractAdPageData(doc) {
 }
 
 async function fetchDetailData(url) {
-    const res = await fetch(url);
+    const res = await fetch(url, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error("HTTP error " + res.status);
     const html = await res.text();
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
 
     // Images: the complete list from the page data, else whatever the gallery shows
-    let { images: uniqueImages, fullImages, rating } = extractAdPageData(doc);
+    let { images: uniqueImages, fullImages, rating, found } = extractAdPageData(doc);
+    // A block or captcha page must not be read as "seller has no rating".
+    if (!found && !doc.querySelector('#viewad-title, #viewad-contact, .userprofile-vip, #viewad-main')) {
+        throw new Error("Not an ad page");
+    }
     if (uniqueImages.length === 0) {
         const imgEls = doc.querySelectorAll('.imagegallery-image img, .imagegallery-slide img, #viewad-image, .imagegallery img');
         uniqueImages = Array.from(new Set(Array.from(imgEls)
@@ -640,6 +659,7 @@ const RATING_CACHE_KEY = 'ka_seller_ratings';
 const RATING_MAX_PARALLEL = 2;
 const RATING_PAUSE_MS = 150;
 const RATING_ROOT_MARGIN = '600px 0px';
+const RATING_RETRY_DELAY_MS = 3000;
 const RATING_CHIPS = {
     2: { group: 'top', label: 'TOP', icon: 'smile' },
     1: { group: 'ok', label: 'OK', icon: 'meh' },
@@ -650,7 +670,7 @@ let ratingCache = null;
 let ratingObserver = null;
 let ratingActive = 0;
 const ratingQueue = [];
-const ratingTargets = new WeakMap(); // card -> { adId, url }
+const ratingTargets = new WeakMap(); // card -> { adId, url, retried }
 
 function needsSellerRating() {
     return settings.showSellerRating || settings.enableRatingFilter;
@@ -715,7 +735,15 @@ function pumpRatingQueue() {
         ratingActive++;
         getAdDetails(target.adId, target.url)
             .then(data => applySellerRating(ad, data.rating))
-            .catch(e => console.warn("KA Plus: Could not load the seller rating", e))
+            .catch(e => {
+                logFailureOnce("Seller rating could not be loaded", e);
+                if (target.retried || pageIsUnloading) return;
+                target.retried = true; // one retry, later
+                setTimeout(() => {
+                    ratingQueue.push(ad);
+                    pumpRatingQueue();
+                }, RATING_RETRY_DELAY_MS);
+            })
             .finally(() => setTimeout(() => {
                 ratingActive--;
                 pumpRatingQueue();
@@ -1464,6 +1492,8 @@ function getAdIdFromUrl(path) {
 let infiniteScrollLoading = false;
 let nextPageUrl = null;
 let infiniteScrollFinished = false; // set once the last page was loaded
+let nextPageUrlGuessed = false; // nextPageUrl was constructed, not taken from a pagination link
+let failedPageLoads = 0;
 const RESULTS_PER_PAGE = 25;
 let scrollListenerAttached = false;
 
@@ -1600,30 +1630,37 @@ function checkScrollTrigger(isAutoTrigger = false) {
     }
 }
 
+// Guesses the next page URL when the page has no pagination links. Kleinanzeigen puts the page
+// segment right before the keyword segment, after location and filter segments:
+//   /s-90763/preis::100/akku-staubsauger/k0l6808r20 -> /s-90763/preis::100/seite:2/akku-staubsauger/k0l6808r20
+//   /s-fahrrad/k0                                    -> /s-seite:2/fahrrad/k0
+//   /s-zu-verschenken-tauschen/90513/c272l5659r10    -> /s-zu-verschenken-tauschen/90513/seite:2/c272l5659r10
 function constructNextPageUrlFallback(currentUrlString) {
     try {
         const urlObj = new URL(currentUrlString);
-        let path = urlObj.pathname;
-        
-        if (path.endsWith('/')) {
-            path = path.slice(0, -1);
-        }
-        
-        const segments = path.split('/');
-        const pageMatch = path.match(/\/seite:(\d+)(\/|$)/);
-        
-        if (pageMatch) {
-            const curPage = parseInt(pageMatch[1], 10);
-            const nextPage = curPage + 1;
-            urlObj.pathname = path.replace(/\/seite:\d+(\/|$)/, `/seite:${nextPage}$1`);
+        const segments = urlObj.pathname.split('/').filter(Boolean);
+        const pageRe = /^(s-)?seite:(\d+)$/;
+        const pageIndex = segments.findIndex(seg => pageRe.test(seg));
+
+        if (pageIndex >= 0) {
+            const [, prefix = '', page] = segments[pageIndex].match(pageRe);
+            segments[pageIndex] = `${prefix}seite:${Number(page) + 1}`;
+        } else if (segments.length > 0) {
+            const last = segments.length - 1;
+            // With a keyword search (last segment "k0..."), the keyword is the segment before it.
+            const insertAt = last >= 1 && /^k0/.test(segments[last]) ? last - 1 : last;
+            if (insertAt === 0) {
+                segments[0] = 's-seite:2/' + segments[0].replace(/^s-/, '');
+            } else {
+                segments.splice(insertAt, 0, 'seite:2');
+            }
         } else {
-            // Insert seite:2 before the last segment
-            segments.splice(segments.length - 1, 0, 'seite:2');
-            urlObj.pathname = segments.join('/');
+            return null;
         }
+        urlObj.pathname = '/' + segments.join('/');
         return urlObj.href;
     } catch (e) {
-        console.error("KA Plus: Failed to construct fallback next URL", e);
+        console.debug("KA Plus: Could not construct the next page URL", e);
         return null;
     }
 }
@@ -1652,6 +1689,7 @@ function setupInfiniteScroll() {
     } else if (!nextPageUrl) {
         // Fallback: construct page URL programmatically from current URL
         nextPageUrl = constructNextPageUrlFallback(window.location.href);
+        nextPageUrlGuessed = true;
         console.log("KA Plus: Next button not found in DOM. Using constructed fallback next page URL:", nextPageUrl);
     } else {
         console.log("KA Plus: Resolved initial next page URL:", nextPageUrl);
@@ -1674,6 +1712,7 @@ async function loadNextPage() {
     if (!nextPageUrl || infiniteScrollFinished) return;
 
     const currentUrlToFetch = nextPageUrl;
+    const urlWasGuessed = nextPageUrlGuessed;
     // Set to null immediately to prevent duplicate async trigger
     nextPageUrl = null;
     infiniteScrollLoading = true;
@@ -1709,7 +1748,10 @@ async function loadNextPage() {
         // Retry transient network errors a few times before giving up.
         let res = null;
         let lastErr = null;
-        for (let attempt = 0; attempt < 3; attempt++) {
+        // A guessed URL that does not exist ends in a 404 or a redirect loop ("Failed to fetch"),
+        // so it is not retried; each try of a redirect loop costs about 20 requests.
+        const attempts = urlWasGuessed ? 1 : 2;
+        for (let attempt = 0; attempt < attempts; attempt++) {
             try {
                 res = await fetch(fetchUrl.href, { credentials: 'same-origin' });
                 if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429)) break;
@@ -1718,7 +1760,12 @@ async function loadNextPage() {
                 lastErr = e;
             }
             res = null;
-            await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
+            if (attempt + 1 < attempts) await new Promise(r => setTimeout(r, 1500));
+        }
+        if (urlWasGuessed && (!res || res.status === 404)) {
+            console.log("KA Plus: Guessed next page does not exist. End of results.");
+            finishInfiniteScroll(spinner);
+            return;
         }
         if (!res) throw lastErr || new Error("Network error");
         if (!res.ok) throw new Error("HTTP error " + res.status);
@@ -1776,6 +1823,7 @@ async function loadNextPage() {
                 const candidate = new URL(hrefAttr, window.location.origin).href;
                 if (candidate !== currentUrlToFetch) {
                     resolvedNextUrl = candidate;
+                    nextPageUrlGuessed = false;
                 }
             }
         }
@@ -1791,11 +1839,13 @@ async function loadNextPage() {
         // Fallback: construct next URL programmatically from the URL we just fetched
         if (!resolvedNextUrl) {
             resolvedNextUrl = constructNextPageUrlFallback(currentUrlToFetch);
+            nextPageUrlGuessed = true;
             console.log("KA Plus: next button not found in fetched doc, using fallback URL:", resolvedNextUrl);
         } else {
             console.log("KA Plus: Next page URL from fetched doc:", resolvedNextUrl);
         }
 
+        failedPageLoads = 0;
         if (resolvedNextUrl) {
             nextPageUrl = resolvedNextUrl;
             spinner.style.display = 'none';
@@ -1804,11 +1854,16 @@ async function loadNextPage() {
             finishInfiniteScroll(spinner);
         }
     } catch (err) {
-        console.warn("KA Plus: Failed to load next page", err);
+        if (pageIsUnloading) return;
+        logFailureOnce("Next page could not be loaded", err);
         nextPageUrl = currentUrlToFetch; // Restore link to retry
-        infiniteScrollRetryAfter = Date.now() + 15000; // no retry flood while scrolling
+        nextPageUrlGuessed = urlWasGuessed;
+        failedPageLoads++;
+        // One automatic retry after a pause; after that only the "Erneut versuchen" link loads again.
+        infiniteScrollRetryAfter = failedPageLoads >= 2 ? Infinity : Date.now() + 15000;
         setSpinnerStatus(spinner, 'alertCircle', 'Fehler beim Laden der nächsten Seite.', 'Erneut versuchen', () => {
             infiniteScrollRetryAfter = 0;
+            failedPageLoads = 0;
             loadNextPage();
         });
     } finally {
