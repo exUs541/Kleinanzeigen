@@ -303,5 +303,10 @@ textarea:focus, input[type="text"]:focus { outline: none; border-color: var(--ac
 .rating-option input { width: 13px; height: 13px; margin: 0; accent-color: var(--accent); }
 .form-group.is-disabled .rating-option { cursor: not-allowed; }
 
+.fill-pages-group { margin-top: 16px; }
+.fill-pages-help { margin-top: 6px; }
+.toggle-container.is-disabled { opacity: .5; cursor: not-allowed; }
+.toggle-container.is-disabled input { cursor: not-allowed; }
+
 .hidden-ad-link { color: inherit; text-decoration: none; }
 .hidden-ad-link:hover { text-decoration: underline; }

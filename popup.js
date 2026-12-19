@@ -14,7 +14,7 @@ const STORAGE_KEYS = {
 };
 
 // Features that show a "Neu" tag in the popup until the user touches their switch once.
-const NEW_FEATURES = ['hideNearbyResults', 'enableTitleFilter', 'showSellerRating', 'enableRatingFilter'];
+const NEW_FEATURES = ['hideNearbyResults', 'enableTitleFilter', 'showSellerRating', 'enableRatingFilter', 'fillPages'];
 
 const DEFAULT_SETTINGS = {
     hideSponsored: true,
@@ -31,6 +31,7 @@ const DEFAULT_SETTINGS = {
     showSellerRating: false,
     enableRatingFilter: false,
     hiddenRatings: { top: false, ok: false, naja: false, none: false },
+    fillPages: false,
     chatSnippets: [
         "Hallo, ist das noch zu haben?",
         "Ich habe Interesse daran. Wann könnte ich es abholen?",
@@ -160,6 +161,14 @@ function renderRatingFilterState() {
     fields.disabled = !on;
 }
 
+// Filling pages only works without infinite scroll (that list has no pages to fill).
+function renderFillPagesState() {
+    const scrollOn = document.getElementById('opt-infinite-scroll').checked;
+    document.getElementById('opt-fill-pages').disabled = scrollOn;
+    document.getElementById('fill-pages-row').classList.toggle('is-disabled', scrollOn);
+    document.getElementById('fill-pages-hint').hidden = !scrollOn;
+}
+
 // 4. Update UI Fields and Lists
 async function updateUI() {
     // A. Bind Checkboxes and Textarea with values
@@ -183,6 +192,8 @@ async function updateUI() {
     document.getElementById('opt-price-compare').checked = currentSettings.enablePriceCompare;
     document.getElementById('opt-enable-notes').checked = currentSettings.enableNotes;
     document.getElementById('opt-infinite-scroll').checked = currentSettings.enableInfiniteScroll;
+    document.getElementById('opt-fill-pages').checked = currentSettings.fillPages;
+    renderFillPagesState();
 
     // B. Fetch other stored data counts
     const data = await chrome.storage.local.get([
@@ -248,6 +259,8 @@ function bindSettingsControls() {
     bindToggle('opt-price-compare', 'enablePriceCompare');
     bindToggle('opt-enable-notes', 'enableNotes');
     bindToggle('opt-infinite-scroll', 'enableInfiniteScroll');
+    document.getElementById('opt-infinite-scroll').addEventListener('change', renderFillPagesState);
+    bindToggle('opt-fill-pages', 'fillPages');
 
     const blacklistInput = document.getElementById('blacklist-input');
     blacklistInput.oninput = async () => {

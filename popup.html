@@ -98,6 +98,15 @@
                 <textarea id="blacklist-input" rows="4" placeholder="z. B. defekt, Bastler, Tausch" disabled></textarea>
                 <p class="help">Anzeigen mit diesen Wörtern im Titel werden ausgeblendet. Ein Wort pro Zeile.</p>
             </div>
+
+            <div class="settings-group fill-pages-group">
+                <label class="toggle-container" id="fill-pages-row">
+                    <span class="toggle-label">Seiten auffüllen <span class="new-tag" data-feature="fillPages" hidden>Neu</span></span>
+                    <input type="checkbox" id="opt-fill-pages" role="switch" aria-describedby="fill-pages-help">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+            <p class="help fill-pages-help" id="fill-pages-help">Ausgeblendete Anzeigen werden mit Anzeigen der nächsten Seite ersetzt, damit jede Seite voll bleibt.<span id="fill-pages-hint" hidden> Nur ohne unendliches Scrollen.</span></p>
         </section>
 
         <!-- Browsing helpers -->

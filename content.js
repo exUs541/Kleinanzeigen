@@ -28,6 +28,7 @@ const DEFAULT_SETTINGS = {
     showSellerRating: false,
     enableRatingFilter: false,
     hiddenRatings: { top: false, ok: false, naja: false, none: false },
+    fillPages: false,
     chatSnippets: [
         "Hallo, ist das noch zu haben?",
         "Ich habe Interesse daran. Wann könnte ich es abholen?",
@@ -238,6 +239,8 @@ function handleAdLists() {
         injectExporterButton();
     }
 
+    if (onSearchPage && isPageFillActive()) initPageFill();
+
     const ads = document.querySelectorAll('article[data-adid], article.aditem');
 
     ads.forEach(ad => {
@@ -283,7 +286,7 @@ function handleAdLists() {
         const isAdHidden = hiddenAds.includes(adId);
 
         // Hide logic
-        if (isAdHidden || isUserBlocked || (isSponsored && settings.hideSponsored) || (isTopAd && settings.hideTopAds) || matchesBlacklist) {
+        if (isAdHidden || isUserBlocked || wasShownOnEarlierPage(adId) || (isSponsored && settings.hideSponsored) || (isTopAd && settings.hideTopAds) || matchesBlacklist) {
             hideListingElement(ad);
             return;
         }
@@ -397,6 +400,171 @@ function hideListingElement(ad) {
     const listItem = ad.closest('li.ad-listitem') || ad.closest('.ad-listitem') || ad.closest('li') || ad;
     listItem.classList.add('ka-hidden');
     listItem.style.display = 'none';
+    schedulePageFill();
+}
+
+/**
+ * ==========================================
+ * PAGE FILL (search pages without infinite scroll)
+ * ==========================================
+ * Listings hidden by the extension are replaced with the first listings of the following
+ * page(s), so every page keeps the number of listings Kleinanzeigen gave it. Listings pulled
+ * forward are remembered per search in sessionStorage (search URL without the page segment)
+ * with the page they were shown on; later pages hide them and fill up in turn.
+ * Limitation: this only works when the pages are opened in order. Jumping straight to a
+ * later page cannot know what earlier, unseen pages would have pulled forward.
+ */
+const FILL_MAX_EXTRA_PAGES = 5;
+const FILL_DEBOUNCE_MS = 500;
+const PULLED_KEY_PREFIX = 'ka_pulled:';
+
+let fillTarget = null;     // number of listings on the page before the extension hid any
+let fillRunning = false;
+let fillFinished = false;
+let fillTimer = null;
+let fillQueue = [];        // listing rows of the last fetched page that were not used yet
+let fillNextUrl = null;    // next page to fetch for filling (from the real pagination links)
+let fillPagesFetched = 0;
+let pulledMap = null;      // adId -> page number it was shown on
+
+function isPageFillActive() {
+    return settings.fillPages && !settings.enableInfiniteScroll && isSearchResultsPage();
+}
+
+function getCurrentPageNumber() {
+    const match = window.location.pathname.match(/\/(?:s-)?seite:(\d+)(?=\/|$)/);
+    return match ? Number(match[1]) : 1;
+}
+
+function getPulledKey() {
+    const path = window.location.pathname
+        .replace(/\/s-seite:\d+\//, '/s-')
+        .replace(/\/seite:\d+(?=\/|$)/, '');
+    return PULLED_KEY_PREFIX + path + window.location.search;
+}
+
+function getPulledMap() {
+    if (!pulledMap) {
+        try {
+            pulledMap = JSON.parse(sessionStorage.getItem(getPulledKey())) || {};
+        } catch (e) {
+            pulledMap = {};
+        }
+    }
+    return pulledMap;
+}
+
+function savePulledMap() {
+    try {
+        sessionStorage.setItem(getPulledKey(), JSON.stringify(getPulledMap()));
+    } catch (e) {
+        // Storage full or blocked: filling still works for this page view.
+    }
+}
+
+// True for a listing that an earlier page of this search already showed (pulled forward).
+function wasShownOnEarlierPage(adId) {
+    if (!isPageFillActive()) return false;
+    const page = getPulledMap()[adId];
+    return page !== undefined && page < getCurrentPageNumber();
+}
+
+function getMainListArticles(container = getAdContainer()) {
+    if (!container) return [];
+    return Array.from(container.querySelectorAll('article[data-adid], article.aditem'))
+        .filter(article => !article.closest(NEARBY_LIST_SELECTOR));
+}
+
+function isListingVisible(article) {
+    const row = article.closest('.ka-hidden');
+    return !row && article.style.display !== 'none';
+}
+
+function initPageFill() {
+    if (fillTarget !== null) return;
+    const container = getAdContainer();
+    if (!container) return;
+    fillTarget = getMainListArticles(container).length;
+    const nextBtn = getNextPageButton();
+    const href = nextBtn ? getHrefFromElement(nextBtn) : null;
+    fillNextUrl = href ? new URL(href, window.location.origin).href : null;
+    schedulePageFill();
+}
+
+function schedulePageFill() {
+    if (!isPageFillActive() || fillTarget === null || fillFinished) return;
+    clearTimeout(fillTimer);
+    fillTimer = setTimeout(fillPage, FILL_DEBOUNCE_MS);
+}
+
+async function fetchSearchDocument(url) {
+    const fetchUrl = new URL(url, window.location.origin);
+    fetchUrl.protocol = window.location.protocol;
+    fetchUrl.host = window.location.host;
+    const res = await fetch(fetchUrl.href, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error("HTTP error " + res.status);
+    return new DOMParser().parseFromString(await res.text(), 'text/html');
+}
+
+// Loads the next page for filling. Returns false when there is nothing more to take from.
+async function loadFillPage() {
+    if (!fillNextUrl || fillPagesFetched >= FILL_MAX_EXTRA_PAGES) return false;
+    const url = fillNextUrl;
+    fillNextUrl = null;
+    fillPagesFetched++;
+    let doc;
+    try {
+        doc = await fetchSearchDocument(url);
+    } catch (e) {
+        logFailureOnce("Next page for filling could not be loaded", e);
+        return false;
+    }
+    const container = getAdContainer(doc);
+    fillQueue = container ? Array.from(container.children).filter(row =>
+        (row.tagName === 'ARTICLE' || row.querySelector('article[data-adid], article.aditem')) &&
+        !row.closest(NEARBY_LIST_SELECTOR)) : [];
+    // Only real pagination links, never a guessed URL (a wrong guess ends in a 404 or a redirect loop).
+    const nextBtn = getNextPageButton(doc);
+    const href = nextBtn ? getHrefFromElement(nextBtn) : null;
+    const candidate = href ? new URL(href, window.location.origin).href : null;
+    fillNextUrl = candidate && candidate !== url ? candidate : null;
+    return fillQueue.length > 0;
+}
+
+async function fillPage() {
+    if (!isPageFillActive() || fillRunning || fillFinished || fillTarget === null) return;
+    const container = getAdContainer();
+    if (!container) return;
+    fillRunning = true;
+    const page = getCurrentPageNumber();
+    const pulled = getPulledMap();
+    try {
+        while (getMainListArticles(container).filter(isListingVisible).length < fillTarget) {
+            if (fillQueue.length === 0 && !(await loadFillPage())) {
+                fillFinished = true;
+                break;
+            }
+            const row = fillQueue.shift();
+            if (!row) continue;
+            const article = row.tagName === 'ARTICLE' ? row : row.querySelector('article[data-adid], article.aditem');
+            const adId = getAdId(article);
+            if (!adId) continue;
+            const onPage = getMainListArticles(container).some(a => getAdId(a) === adId);
+            if (onPage || (pulled[adId] !== undefined && pulled[adId] < page)) continue;
+
+            container.appendChild(row);
+            pulled[adId] = page;
+            handleAdLists(); // runs the normal processing and filters on the new listing
+            if (!isListingVisible(article)) {
+                // Hidden by a filter: not counted and not remembered.
+                delete pulled[adId];
+                row.remove();
+            }
+        }
+    } finally {
+        savePulledMap();
+        fillRunning = false;
+    }
 }
 
 function injectListingControls(ad, adId, userId, userName, mapLink) {
