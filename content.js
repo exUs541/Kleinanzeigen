@@ -1463,6 +1463,8 @@ function getAdIdFromUrl(path) {
  */
 let infiniteScrollLoading = false;
 let nextPageUrl = null;
+let infiniteScrollFinished = false; // set once the last page was loaded
+const RESULTS_PER_PAGE = 25;
 let scrollListenerAttached = false;
 
 function getAdContainer(rootDoc = document) {
@@ -1477,7 +1479,10 @@ function getAdContainer(rootDoc = document) {
 }
 
 function getPaginationElement(rootDoc = document) {
-    return rootDoc.querySelector('.pagination') || 
+    // Dec 2026 layout: <div id="srchrslt-pagination"><div id="pagination-container"> ... <a aria-label="Nächste">
+    return rootDoc.querySelector('#srchrslt-pagination') ||
+           rootDoc.querySelector('#pagination-container') ||
+           rootDoc.querySelector('.pagination') || 
            rootDoc.querySelector('.pagination-pages') || 
            rootDoc.querySelector('.pagination-pagination') || 
            rootDoc.querySelector('[class*="pagination"]');
@@ -1516,6 +1521,17 @@ function getNextPageButton(rootDoc = document) {
                                    testId.includes('next');
                         });
         if (nextBtn) return nextBtn;
+
+        // From page 5 on, the "next" arrow and the higher page numbers are spans with data-url
+        // instead of links: take the element numbered one above the current page (a plain span).
+        const current = Array.from(pagination.querySelectorAll('span'))
+            .find(el => !el.dataset.url && /^\d+$/.test(el.textContent.trim()));
+        if (current) {
+            const nextNumber = String(Number(current.textContent.trim()) + 1);
+            const byNumber = Array.from(pagination.querySelectorAll('a, [data-url]'))
+                .find(el => el.textContent.trim() === nextNumber);
+            if (byNumber) return byNumber;
+        }
     }
     
     // Fallback: only look document-wide using specific selectors (not text search)
@@ -1543,7 +1559,7 @@ const MAX_CONSECUTIVE_AUTO_LOADS = 5;
 let infiniteScrollRetryAfter = 0; // timestamp: no new fetch before this time after a failure
 
 function checkScrollTrigger(isAutoTrigger = false) {
-    if (infiniteScrollLoading || !settings.enableInfiniteScroll || !nextPageUrl) {
+    if (infiniteScrollLoading || infiniteScrollFinished || !settings.enableInfiniteScroll || !nextPageUrl) {
         return;
     }
     if (Date.now() < infiniteScrollRetryAfter) return;
@@ -1623,7 +1639,17 @@ function setupInfiniteScroll() {
         nextPageUrl = hrefAttr ? new URL(hrefAttr, window.location.origin).href : null;
     }
     
-    if (!nextPageUrl) {
+    if (!nextPageUrl && getPaginationElement()) {
+        // Pagination without a "next" link: this is the last page.
+        console.log("KA Plus: Single or last page, nothing to load.");
+        infiniteScrollFinished = true; // stays initialized, so it is not set up again
+        return;
+    } else if (!nextPageUrl && adTable.querySelectorAll('article[data-adid], article.aditem').length < RESULTS_PER_PAGE) {
+        // No pagination at all and less than a full page of results: there is only this page.
+        console.log("KA Plus: Only one page of results, nothing to load.");
+        infiniteScrollFinished = true; // stays initialized, so it is not set up again
+        return;
+    } else if (!nextPageUrl) {
         // Fallback: construct page URL programmatically from current URL
         nextPageUrl = constructNextPageUrlFallback(window.location.href);
         console.log("KA Plus: Next button not found in DOM. Using constructed fallback next page URL:", nextPageUrl);
@@ -1645,7 +1671,7 @@ function setupInfiniteScroll() {
 }
 
 async function loadNextPage() {
-    if (!nextPageUrl) return;
+    if (!nextPageUrl || infiniteScrollFinished) return;
 
     const currentUrlToFetch = nextPageUrl;
     // Set to null immediately to prevent duplicate async trigger
@@ -1702,36 +1728,41 @@ async function loadNextPage() {
         const doc = parser.parseFromString(html, 'text/html');
 
         const nextTable = getAdContainer(doc);
-        let appendedAds = 0;
-        if (nextTable) {
-            const nextItems = Array.from(nextTable.children);
-            // Filter to only real ad items — ignore placeholder/banner children
-            const realItems = nextItems.filter(item =>
-                item.querySelector('article[data-adid], article.aditem') ||
-                item.tagName === 'ARTICLE'
-            );
+        // Kleinanzeigen answers a page number beyond the last page with the last page again,
+        // so only listings that are not on the page yet count as new.
+        const nextItems = nextTable ? Array.from(nextTable.children) : [];
+        const knownIds = new Set(Array.from(document.querySelectorAll('article[data-adid], article.aditem'))
+            .map(getAdId).filter(Boolean));
+        const newAdItems = new Set();
+        nextItems.forEach(item => {
+            const article = item.tagName === 'ARTICLE' ? item : item.querySelector('article[data-adid], article.aditem');
+            if (!article) return;
+            const adId = getAdId(article);
+            if (!adId || knownIds.has(adId)) return;
+            knownIds.add(adId); // also drops duplicates within the fetched page
+            newAdItems.add(item);
+        });
 
-            if (realItems.length === 0) {
-                // No real ads found — we've hit the end
-                console.log("KA Plus: Fetched page contains no ads. End of results.");
-                nextPageUrl = null;
-                setSpinnerStatus(spinner, 'checkCircle', 'Keine weiteren Anzeigen gefunden.');
-                return;
-            }
-
-            console.log(`KA Plus: Appending ${nextItems.length} new items (${realItems.length} real ads).`);
-            appendedAds = realItems.length;
-            nextItems.forEach(item => {
-                parentContainer.appendChild(item);
-            });
-            
-            try {
-                window.history.replaceState({}, '', currentUrlToFetch);
-            } catch (e) {}
-
-            // Process the newly added listings
-            handleAdLists();
+        if (newAdItems.size === 0) {
+            console.log("KA Plus: Fetched page has no new ads. End of results.");
+            finishInfiniteScroll(spinner);
+            return;
         }
+
+        // Banner and placeholder rows only come along with new ads; handleAdLists() hides them.
+        const itemsToAppend = nextItems.filter(item => {
+            const hasArticle = item.tagName === 'ARTICLE' || item.querySelector('article[data-adid], article.aditem');
+            return hasArticle ? newAdItems.has(item) : true;
+        });
+        console.log(`KA Plus: Appending ${itemsToAppend.length} items (${newAdItems.size} new ads).`);
+        itemsToAppend.forEach(item => parentContainer.appendChild(item));
+
+        try {
+            window.history.replaceState({}, '', currentUrlToFetch);
+        } catch (e) {}
+
+        // Process the newly added listings
+        handleAdLists();
 
         // Find the next URL from the background-fetched document only.
         // We intentionally do NOT sync the live pagination DOM — overwriting it
@@ -1749,6 +1780,14 @@ async function loadNextPage() {
             }
         }
 
+        // A pagination without a "next" link means this was the last page. The constructed
+        // fallback URL is only for layouts where no pagination is found at all.
+        if (!resolvedNextUrl && getPaginationElement(doc)) {
+            console.log("KA Plus: Last page reached (pagination without a next link).");
+            finishInfiniteScroll(spinner);
+            return;
+        }
+
         // Fallback: construct next URL programmatically from the URL we just fetched
         if (!resolvedNextUrl) {
             resolvedNextUrl = constructNextPageUrlFallback(currentUrlToFetch);
@@ -1761,9 +1800,8 @@ async function loadNextPage() {
             nextPageUrl = resolvedNextUrl;
             spinner.style.display = 'none';
         } else {
-            nextPageUrl = null;
-            setSpinnerStatus(spinner, 'checkCircle', 'Keine weiteren Anzeigen gefunden.');
             console.log("KA Plus: No more pages to load.");
+            finishInfiniteScroll(spinner);
         }
     } catch (err) {
         console.warn("KA Plus: Failed to load next page", err);
@@ -1776,6 +1814,14 @@ async function loadNextPage() {
     } finally {
         infiniteScrollLoading = false;
     }
+}
+
+// End of the results: no further loads, neither by scrolling nor by the auto-load check.
+function finishInfiniteScroll(spinner) {
+    nextPageUrl = null;
+    infiniteScrollFinished = true;
+    spinner.style.display = 'block';
+    setSpinnerStatus(spinner, 'checkCircle', 'Keine weiteren Anzeigen gefunden.');
 }
 
 // Status line below the result list: icon, message and an optional action link.
