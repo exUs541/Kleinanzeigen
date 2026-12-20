@@ -8,19 +8,26 @@ const STORAGE_KEYS = {
     BLOCKED_USERS: 'ka_blocked_users',
     HIDDEN_ADS: 'ka_hidden_ads',
     SEEN_ADS: 'ka_seen_ads',
-    TEMPLATES: 'ka_templates'
+    TEMPLATES: 'ka_templates',
+    NEW_FEATURES_SEEN: 'ka_new_features_seen',
+    HIDDEN_META: 'ka_hidden_meta'
 };
+
+// Features that show a "Neu" tag in the popup until the user touches their switch once.
+const NEW_FEATURES = ['hideNearbyResults', 'enableTitleFilter'];
 
 const DEFAULT_SETTINGS = {
     hideSponsored: true,
     hideTopAds: false,
     shiftTopAdsBottom: true,
-    blacklistKeywords: ['defekt', 'bastler', 'tausch', 'ersatzteil'],
+    enableTitleFilter: false,
+    blacklistKeywords: [],
     enableImagePreviews: true,
     enableMaps: true,
     enablePriceCompare: true,
     enableNotes: true,
     enableInfiniteScroll: true,
+    hideNearbyResults: false,
     chatSnippets: [
         "Hallo, ist das noch zu haben?",
         "Ich habe Interesse daran. Wann könnte ich es abholen?",
@@ -31,7 +38,7 @@ const DEFAULT_SETTINGS = {
 
 let currentSettings = { ...DEFAULT_SETTINGS };
 
-const ICON_TRASH = '<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M6.5 1h3a.5.5 0 0 1 .5.5v1H6v-1a.5.5 0 0 1 .5-.5zM11 2.5v-1A1.5 1.5 0 0 0 9.5 0h-3A1.5 1.5 0 0 0 5 1.5v1H2.5a.5.5 0 0 0 0 1H3v9.5A1.5 1.5 0 0 0 4.5 14h7A1.5 1.5 0 0 0 13 12.5V3.5h.5a.5.5 0 0 0 0-1H11z"/></svg>';
+const ICON_TRASH = kaIcon('trash', 15);
 
 // Names, titles and categories come from kleinanzeigen.de, so they are never trusted as HTML.
 function escapeHtml(value) {
@@ -46,7 +53,66 @@ document.addEventListener('DOMContentLoaded', async () => {
     await loadSettings();
     await updateUI();
     bindSettingsControls();
+    kaSetIconLabel(document.getElementById('add-snippet-btn'), 'plus', 'Antwort hinzufügen', 14);
+    await initNewFeatureTags();
+    await initMasterSwitch();
 });
+
+// 0. Master switch: while it is off the content script does nothing on kleinanzeigen.de.
+// The content script reads the switch when a page loads, so a tab that is already open shows
+// a small "reload" hint of its own as soon as the switch changes.
+async function initMasterSwitch() {
+    const toggle = document.getElementById('master-toggle');
+    const note = document.getElementById('off-note');
+    const noteText = document.getElementById('off-note-text');
+    let changed = false;
+
+    const render = (on) => {
+        toggle.checked = on;
+        document.body.classList.toggle('ext-off', !on);
+        document.querySelector('.tabs-nav').inert = !on;
+        document.querySelector('main').inert = !on;
+        document.querySelector('.footer').inert = !on;
+        note.hidden = on && !changed;
+        noteText.textContent = on
+            ? 'Kleinanzeigen Plus ist an. Geöffnete Seiten brauchen einmal "Neu laden".'
+            : 'Kleinanzeigen Plus ist aus. Die Seiten bleiben, wie Kleinanzeigen sie zeigt.';
+    };
+
+    const stored = await chrome.storage.local.get('extensionEnabled');
+    render(stored.extensionEnabled !== false);
+    toggle.addEventListener('change', async () => {
+        changed = true;
+        await chrome.storage.local.set({ extensionEnabled: toggle.checked });
+        render(toggle.checked);
+    });
+}
+
+// "Neu" tags: shown next to a new feature until its switch is touched once.
+async function initNewFeatureTags() {
+    const data = await chrome.storage.local.get(STORAGE_KEYS.NEW_FEATURES_SEEN);
+    const seen = new Set(data[STORAGE_KEYS.NEW_FEATURES_SEEN] || []);
+
+    document.querySelectorAll('.new-tag[data-feature]').forEach(tag => {
+        const feature = tag.dataset.feature;
+        if (!NEW_FEATURES.includes(feature) || seen.has(feature)) return;
+        tag.hidden = false;
+
+        const input = tag.closest('.toggle-container')?.querySelector('input');
+        input?.addEventListener('change', async () => {
+            tag.hidden = true;
+            seen.add(feature);
+            await chrome.storage.local.set({ [STORAGE_KEYS.NEW_FEATURES_SEEN]: [...seen] });
+        }, { once: true });
+    });
+}
+
+// The keyword list is only editable while the title filter is switched on.
+function renderTitleFilterState() {
+    const on = document.getElementById('opt-title-filter').checked;
+    document.getElementById('title-filter-fields').classList.toggle('is-disabled', !on);
+    document.getElementById('blacklist-input').disabled = !on;
+}
 
 // 1. Tab Switching Logic
 function initTabs() {
@@ -89,7 +155,10 @@ async function updateUI() {
     document.getElementById('opt-hide-sponsored').checked = currentSettings.hideSponsored;
     document.getElementById('opt-hide-top').checked = currentSettings.hideTopAds;
     document.getElementById('opt-shift-top').checked = currentSettings.shiftTopAdsBottom;
+    document.getElementById('opt-hide-nearby').checked = currentSettings.hideNearbyResults;
+    document.getElementById('opt-title-filter').checked = currentSettings.enableTitleFilter;
     document.getElementById('blacklist-input').value = currentSettings.blacklistKeywords.join('\n');
+    renderTitleFilterState();
     
     document.getElementById('opt-image-previews').checked = currentSettings.enableImagePreviews;
     document.getElementById('opt-enable-maps').checked = currentSettings.enableMaps;
@@ -102,7 +171,8 @@ async function updateUI() {
         STORAGE_KEYS.BLOCKED_USERS,
         STORAGE_KEYS.HIDDEN_ADS,
         STORAGE_KEYS.SEEN_ADS,
-        STORAGE_KEYS.TEMPLATES
+        STORAGE_KEYS.TEMPLATES,
+        STORAGE_KEYS.HIDDEN_META
     ]);
 
     const blocked = data[STORAGE_KEYS.BLOCKED_USERS] || [];
@@ -114,8 +184,9 @@ async function updateUI() {
     document.getElementById('count-seen').innerText = seen.length;
     document.getElementById('count-hidden').innerText = hidden.length;
 
-    // D. Render Blocked List
+    // D. Render Blocked List and hidden listings
     renderBlockedList(blocked);
+    renderHiddenList(hidden, data[STORAGE_KEYS.HIDDEN_META] || {});
 
     // E. Render Templates List
     renderTemplatesList(templates);
@@ -137,6 +208,9 @@ function bindSettingsControls() {
     bindToggle('opt-hide-sponsored', 'hideSponsored');
     bindToggle('opt-hide-top', 'hideTopAds');
     bindToggle('opt-shift-top', 'shiftTopAdsBottom');
+    bindToggle('opt-hide-nearby', 'hideNearbyResults');
+    document.getElementById('opt-title-filter').addEventListener('change', renderTitleFilterState);
+    bindToggle('opt-title-filter', 'enableTitleFilter');
     
     bindToggle('opt-image-previews', 'enableImagePreviews');
     bindToggle('opt-enable-maps', 'enableMaps');
@@ -170,7 +244,7 @@ function bindSettingsControls() {
 
     document.getElementById('clear-hidden').onclick = async () => {
         if (confirm('Ausblend-Liste wirklich leeren?')) {
-            await chrome.storage.local.set({ [STORAGE_KEYS.HIDDEN_ADS]: [] });
+            await chrome.storage.local.set({ [STORAGE_KEYS.HIDDEN_ADS]: [], [STORAGE_KEYS.HIDDEN_META]: {} });
             await updateUI();
         }
     };
@@ -212,6 +286,48 @@ function renderBlockedList(blocked) {
             const filtered = listData.filter(u => u.id !== id);
             await chrome.storage.local.set({ [STORAGE_KEYS.BLOCKED_USERS]: filtered });
             updateUI();
+        };
+    });
+}
+
+// Hidden listings: newest first, with an undo button per entry.
+// Listings hidden before titles were recorded only have an ID; they link to the ad by ID.
+function renderHiddenList(hiddenIds, meta) {
+    const list = document.getElementById('hidden-list');
+    if (hiddenIds.length === 0) {
+        list.innerHTML = '<div class="empty-state">Keine Anzeigen ausgeblendet</div>';
+        return;
+    }
+
+    list.innerHTML = '';
+    [...hiddenIds].reverse().forEach(id => {
+        const info = meta[id] || {};
+        const title = info.title || `Anzeige ${id}`;
+        const path = info.url || `/s-anzeige/x/${encodeURIComponent(id)}`;
+        const url = new URL(path, 'https://www.kleinanzeigen.de');
+        if (url.origin !== 'https://www.kleinanzeigen.de') return; // never link anywhere else
+
+        const item = document.createElement('div');
+        item.className = 'list-item';
+        item.innerHTML = `
+            <a class="list-item-title hidden-ad-link" href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(title)}">${escapeHtml(title)}</a>
+            <button class="btn-icon restore-btn" data-id="${escapeHtml(id)}" title="Wieder anzeigen" aria-label="Wieder anzeigen">${kaIcon('undo', 15)}</button>
+        `;
+        list.appendChild(item);
+    });
+
+    list.querySelectorAll('.restore-btn').forEach(btn => {
+        btn.onclick = async () => {
+            const id = btn.dataset.id;
+            const data = await chrome.storage.local.get([STORAGE_KEYS.HIDDEN_ADS, STORAGE_KEYS.HIDDEN_META]);
+            const remaining = (data[STORAGE_KEYS.HIDDEN_ADS] || []).filter(x => x !== id);
+            const metaData = data[STORAGE_KEYS.HIDDEN_META] || {};
+            delete metaData[id];
+            await chrome.storage.local.set({
+                [STORAGE_KEYS.HIDDEN_ADS]: remaining,
+                [STORAGE_KEYS.HIDDEN_META]: metaData
+            });
+            await updateUI();
         };
     });
 }

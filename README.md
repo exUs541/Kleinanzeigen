@@ -9,6 +9,7 @@
   <a href="https://microsoftedge.microsoft.com/addons/detail/kleinanzeigen-plus/ncgkiamlocngkencbhjpjjppbjofffih"><img alt="Microsoft Edge Add-ons" src="https://img.shields.io/badge/Edge%20Add--ons-Install-0078D4?logo=microsoftedge&logoColor=white"></a>
   <a href="https://exus541.github.io/portfolio/details/kleinanzeigen.html"><img alt="Website" src="https://img.shields.io/badge/Website-exus541.github.io-111827"></a>
   <img alt="Manifest V3" src="https://img.shields.io/badge/Manifest-V3-34A853">
+  <a href="LICENSE"><img alt="License: CC BY-NC 4.0" src="https://img.shields.io/badge/License-CC%20BY--NC%204.0-lightgrey"></a>
 </p>
 
 <p align="center"><img src="store-assets/screenshots/screenshot-1-endlos-scrollen.png" alt="Kleinanzeigen Plus: endless scrolling on kleinanzeigen.de" width="760"></p>
@@ -80,3 +81,11 @@ The extension runs straight from this folder, there is no build step.
 | `.github/` | release pipeline, see [RELEASING.md](.github/RELEASING.md) |
 
 Kleinanzeigen is a trademark of Kleinanzeigen GmbH, eBay is a trademark of eBay Inc. Both names are used only to describe compatibility.
+
+## License
+
+This project is licensed under [CC BY-NC 4.0](LICENSE) (Creative Commons Attribution-NonCommercial 4.0 International).
+
+- Free to use, share and adapt for non-commercial purposes.
+- Attribution is required: credit the author (exUs541), link to this repository and the license, and indicate changes.
+- Commercial use only by prior agreement with the author. Commercial licenses are available on request: contact [exUs541](https://github.com/exUs541).
