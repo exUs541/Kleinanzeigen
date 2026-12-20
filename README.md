@@ -1,5 +1,8 @@
 # Kleinanzeigen Plus
 
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/mnfgejplbhbkedcolciflhihgokpjnnd)
+[![Microsoft Edge Add-ons](https://img.shields.io/badge/Edge%20Add--ons-Install-0078D4?logo=microsoftedge&logoColor=white)](https://microsoftedge.microsoft.com/addons/detail/kleinanzeigen-plus/ncgkiamlocngkencbhjpjjppbjofffih)
+
 Eine Browser-Extension zur Verbesserung der Nutzererfahrung auf Kleinanzeigen.de.
 
 ## Funktionen
@@ -11,6 +14,11 @@ Eine Browser-Extension zur Verbesserung der Nutzererfahrung auf Kleinanzeigen.de
 *   **Statistik & Verwaltung**: Behalte den Überblick über blockierte User und ausgeblendete Anzeigen im Popup-Menü.
 
 ## Installation
+
+- **Chrome, Brave und andere Chromium-Browser:** [Chrome Web Store](https://chromewebstore.google.com/detail/mnfgejplbhbkedcolciflhihgokpjnnd)
+- **Microsoft Edge:** [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/kleinanzeigen-plus/ncgkiamlocngkencbhjpjjppbjofffih)
+
+### Manuell (Entwicklermodus)
 
 1. Lade diesen Ordner herunter.
 2. Öffne in Chrome/Edge `chrome://extensions`.
