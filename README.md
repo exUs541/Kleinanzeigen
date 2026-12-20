@@ -22,3 +22,11 @@ Eine Browser-Extension zur Verbesserung der Nutzererfahrung auf Kleinanzeigen.de
 *   HTML
 *   CSS
 *   JavaScript (Web Extensions API)
+
+## License
+
+This project is licensed under [CC BY-NC 4.0](LICENSE) (Creative Commons Attribution-NonCommercial 4.0 International).
+
+- Free to use, share and adapt for non-commercial purposes.
+- Attribution is required: credit the author (exUs541), link to this repository and the license, and indicate changes.
+- Commercial use only by prior agreement with the author. Commercial licenses are available on request: contact [exUs541](https://github.com/exUs541).
