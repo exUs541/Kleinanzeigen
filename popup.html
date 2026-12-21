@@ -63,6 +63,29 @@
             </div>
 
             <div class="settings-group">
+                <label class="toggle-container" title="Zeigt die Zufriedenheit des Verkäufers (TOP, OK, Naja) direkt in der Anzeige an.">
+                    <span class="toggle-label">Verkäufer-Bewertung anzeigen <span class="new-tag" data-feature="showSellerRating" hidden>Neu</span></span>
+                    <input type="checkbox" id="opt-show-rating" role="switch">
+                    <span class="toggle-slider"></span>
+                </label>
+                <label class="toggle-container" title="Blendet Anzeigen von Verkäufern mit den gewählten Bewertungen aus.">
+                    <span class="toggle-label">Nach Verkäufer-Bewertung filtern <span class="new-tag" data-feature="enableRatingFilter" hidden>Neu</span></span>
+                    <input type="checkbox" id="opt-rating-filter" role="switch">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+
+            <fieldset id="rating-filter-fields" class="form-group rating-filter is-disabled" disabled>
+                <legend>Ausblenden bei:</legend>
+                <div class="rating-options">
+                    <label class="rating-option"><input type="checkbox" data-rating="top">TOP</label>
+                    <label class="rating-option"><input type="checkbox" data-rating="ok">OK</label>
+                    <label class="rating-option"><input type="checkbox" data-rating="naja">Naja</label>
+                    <label class="rating-option"><input type="checkbox" data-rating="none">Keine Bewertung</label>
+                </div>
+            </fieldset>
+
+            <div class="settings-group">
                 <label class="toggle-container">
                     <span class="toggle-label">Titel-Filter <span class="new-tag" data-feature="enableTitleFilter" hidden>Neu</span></span>
                     <input type="checkbox" id="opt-title-filter" role="switch">
@@ -75,6 +98,15 @@
                 <textarea id="blacklist-input" rows="4" placeholder="z. B. defekt, Bastler, Tausch" disabled></textarea>
                 <p class="help">Anzeigen mit diesen Wörtern im Titel werden ausgeblendet. Ein Wort pro Zeile.</p>
             </div>
+
+            <div class="settings-group fill-pages-group">
+                <label class="toggle-container" id="fill-pages-row">
+                    <span class="toggle-label">Seiten auffüllen <span class="new-tag" data-feature="fillPages" hidden>Neu</span></span>
+                    <input type="checkbox" id="opt-fill-pages" role="switch" aria-describedby="fill-pages-help">
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+            <p class="help fill-pages-help" id="fill-pages-help">Ausgeblendete Anzeigen werden mit Anzeigen der nächsten Seite ersetzt, damit jede Seite voll bleibt.<span id="fill-pages-hint" hidden> Nur ohne unendliches Scrollen.</span></p>
         </section>
 
         <!-- Browsing helpers -->
@@ -114,8 +146,10 @@
                     <button id="clear-seen" class="link-btn">Leeren</button>
                 </div>
                 <div class="mini-stat">
-                    <span id="count-hidden" class="value">0</span>
-                    <span class="label">Ausgeblendet</span>
+                    <span id="hidden-stat" class="mini-stat-link" role="button" tabindex="0" title="Ausgeblendete Anzeigen anzeigen">
+                        <span id="count-hidden" class="value">0</span>
+                        <span class="label">Ausgeblendet</span>
+                    </span>
                     <button id="clear-hidden" class="link-btn">Leeren</button>
                 </div>
             </div>
@@ -142,7 +176,7 @@
                 <div class="empty-state">Keine Verkäufer blockiert</div>
             </div>
 
-            <h2 class="caption">Ausgeblendete Anzeigen</h2>
+            <h2 class="caption" id="hidden-list-heading">Ausgeblendete Anzeigen</h2>
             <div id="hidden-list" class="list-container">
                 <div class="empty-state">Keine Anzeigen ausgeblendet</div>
             </div>
@@ -164,6 +198,7 @@
     </footer>
 
     <script src="icons.js"></script>
+    <script src="inline-confirm.js"></script>
     <script src="popup.js"></script>
 </body>
 </html>

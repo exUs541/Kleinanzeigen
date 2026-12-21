@@ -25,6 +25,10 @@ const DEFAULT_SETTINGS = {
     enableNotes: true,
     enableInfiniteScroll: true,
     hideNearbyResults: false,
+    showSellerRating: false,
+    enableRatingFilter: false,
+    hiddenRatings: { top: false, ok: false, naja: false, none: false },
+    fillPages: false,
     chatSnippets: [
         "Hallo, ist das noch zu haben?",
         "Ich habe Interesse daran. Wann könnte ich es abholen?",
@@ -40,10 +44,24 @@ let seenAds = [];
 let templates = [];
 let notes = {};
 
-// In-memory cache for fetched details (to prevent spamming fetch calls)
-const detailCache = new Map();
+// One request per ad detail page, shared by the hover slideshow and the seller rating queue.
+// Detail pages are large (~1.7 MB), so each one is fetched at most once per page view.
+const adDetailRequests = new Map();
 const hoverTimers = new Map();
 let infiniteScrollInitialized = false;
+
+// Fetches cut off by leaving the page fail with "Failed to fetch"; those are not errors.
+let pageIsUnloading = false;
+window.addEventListener('pagehide', () => { pageIsUnloading = true; });
+
+// Network failures are expected now and then (rate limits, leaving the page). They are logged
+// once per kind at debug level, so the extension's error page is not filled with them.
+const loggedFailures = new Set();
+function logFailureOnce(kind, error) {
+    if (pageIsUnloading || loggedFailures.has(kind)) return;
+    loggedFailures.add(kind);
+    console.debug(`KA Plus: ${kind}`, error);
+}
 let isInitialized = false;
 
 // Initialize all data from storage
@@ -221,6 +239,8 @@ function handleAdLists() {
         injectExporterButton();
     }
 
+    if (onSearchPage && isPageFillActive()) initPageFill();
+
     const ads = document.querySelectorAll('article[data-adid], article.aditem');
 
     ads.forEach(ad => {
@@ -266,7 +286,7 @@ function handleAdLists() {
         const isAdHidden = hiddenAds.includes(adId);
 
         // Hide logic
-        if (isAdHidden || isUserBlocked || (isSponsored && settings.hideSponsored) || (isTopAd && settings.hideTopAds) || matchesBlacklist) {
+        if (isAdHidden || isUserBlocked || wasShownOnEarlierPage(adId) || (isSponsored && settings.hideSponsored) || (isTopAd && settings.hideTopAds) || matchesBlacklist) {
             hideListingElement(ad);
             return;
         }
@@ -311,9 +331,14 @@ function handleAdLists() {
         // 7. Inject Listing Cards Controls
         injectListingControls(ad, adId, userId, userName, mapLink);
 
-        // 8. Load Previews & Badges on Hover
+        // 8. Image slideshow on hover
         if (settings.enableImagePreviews) {
             setupHoverPreview(ad, adId, titleEl?.href);
+        }
+
+        // 8b. Seller rating (chip and/or filter), loaded when the card comes near the viewport
+        if (onSearchPage) {
+            watchSellerRating(ad, adId, titleEl?.href);
         }
 
         // 9. Display Saved Note if present
@@ -375,6 +400,171 @@ function hideListingElement(ad) {
     const listItem = ad.closest('li.ad-listitem') || ad.closest('.ad-listitem') || ad.closest('li') || ad;
     listItem.classList.add('ka-hidden');
     listItem.style.display = 'none';
+    schedulePageFill();
+}
+
+/**
+ * ==========================================
+ * PAGE FILL (search pages without infinite scroll)
+ * ==========================================
+ * Listings hidden by the extension are replaced with the first listings of the following
+ * page(s), so every page keeps the number of listings Kleinanzeigen gave it. Listings pulled
+ * forward are remembered per search in sessionStorage (search URL without the page segment)
+ * with the page they were shown on; later pages hide them and fill up in turn.
+ * Limitation: this only works when the pages are opened in order. Jumping straight to a
+ * later page cannot know what earlier, unseen pages would have pulled forward.
+ */
+const FILL_MAX_EXTRA_PAGES = 5;
+const FILL_DEBOUNCE_MS = 500;
+const PULLED_KEY_PREFIX = 'ka_pulled:';
+
+let fillTarget = null;     // number of listings on the page before the extension hid any
+let fillRunning = false;
+let fillFinished = false;
+let fillTimer = null;
+let fillQueue = [];        // listing rows of the last fetched page that were not used yet
+let fillNextUrl = null;    // next page to fetch for filling (from the real pagination links)
+let fillPagesFetched = 0;
+let pulledMap = null;      // adId -> page number it was shown on
+
+function isPageFillActive() {
+    return settings.fillPages && !settings.enableInfiniteScroll && isSearchResultsPage();
+}
+
+function getCurrentPageNumber() {
+    const match = window.location.pathname.match(/\/(?:s-)?seite:(\d+)(?=\/|$)/);
+    return match ? Number(match[1]) : 1;
+}
+
+function getPulledKey() {
+    const path = window.location.pathname
+        .replace(/\/s-seite:\d+\//, '/s-')
+        .replace(/\/seite:\d+(?=\/|$)/, '');
+    return PULLED_KEY_PREFIX + path + window.location.search;
+}
+
+function getPulledMap() {
+    if (!pulledMap) {
+        try {
+            pulledMap = JSON.parse(sessionStorage.getItem(getPulledKey())) || {};
+        } catch (e) {
+            pulledMap = {};
+        }
+    }
+    return pulledMap;
+}
+
+function savePulledMap() {
+    try {
+        sessionStorage.setItem(getPulledKey(), JSON.stringify(getPulledMap()));
+    } catch (e) {
+        // Storage full or blocked: filling still works for this page view.
+    }
+}
+
+// True for a listing that an earlier page of this search already showed (pulled forward).
+function wasShownOnEarlierPage(adId) {
+    if (!isPageFillActive()) return false;
+    const page = getPulledMap()[adId];
+    return page !== undefined && page < getCurrentPageNumber();
+}
+
+function getMainListArticles(container = getAdContainer()) {
+    if (!container) return [];
+    return Array.from(container.querySelectorAll('article[data-adid], article.aditem'))
+        .filter(article => !article.closest(NEARBY_LIST_SELECTOR));
+}
+
+function isListingVisible(article) {
+    const row = article.closest('.ka-hidden');
+    return !row && article.style.display !== 'none';
+}
+
+function initPageFill() {
+    if (fillTarget !== null) return;
+    const container = getAdContainer();
+    if (!container) return;
+    fillTarget = getMainListArticles(container).length;
+    const nextBtn = getNextPageButton();
+    const href = nextBtn ? getHrefFromElement(nextBtn) : null;
+    fillNextUrl = href ? new URL(href, window.location.origin).href : null;
+    schedulePageFill();
+}
+
+function schedulePageFill() {
+    if (!isPageFillActive() || fillTarget === null || fillFinished) return;
+    clearTimeout(fillTimer);
+    fillTimer = setTimeout(fillPage, FILL_DEBOUNCE_MS);
+}
+
+async function fetchSearchDocument(url) {
+    const fetchUrl = new URL(url, window.location.origin);
+    fetchUrl.protocol = window.location.protocol;
+    fetchUrl.host = window.location.host;
+    const res = await fetch(fetchUrl.href, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error("HTTP error " + res.status);
+    return new DOMParser().parseFromString(await res.text(), 'text/html');
+}
+
+// Loads the next page for filling. Returns false when there is nothing more to take from.
+async function loadFillPage() {
+    if (!fillNextUrl || fillPagesFetched >= FILL_MAX_EXTRA_PAGES) return false;
+    const url = fillNextUrl;
+    fillNextUrl = null;
+    fillPagesFetched++;
+    let doc;
+    try {
+        doc = await fetchSearchDocument(url);
+    } catch (e) {
+        logFailureOnce("Next page for filling could not be loaded", e);
+        return false;
+    }
+    const container = getAdContainer(doc);
+    fillQueue = container ? Array.from(container.children).filter(row =>
+        (row.tagName === 'ARTICLE' || row.querySelector('article[data-adid], article.aditem')) &&
+        !row.closest(NEARBY_LIST_SELECTOR)) : [];
+    // Only real pagination links, never a guessed URL (a wrong guess ends in a 404 or a redirect loop).
+    const nextBtn = getNextPageButton(doc);
+    const href = nextBtn ? getHrefFromElement(nextBtn) : null;
+    const candidate = href ? new URL(href, window.location.origin).href : null;
+    fillNextUrl = candidate && candidate !== url ? candidate : null;
+    return fillQueue.length > 0;
+}
+
+async function fillPage() {
+    if (!isPageFillActive() || fillRunning || fillFinished || fillTarget === null) return;
+    const container = getAdContainer();
+    if (!container) return;
+    fillRunning = true;
+    const page = getCurrentPageNumber();
+    const pulled = getPulledMap();
+    try {
+        while (getMainListArticles(container).filter(isListingVisible).length < fillTarget) {
+            if (fillQueue.length === 0 && !(await loadFillPage())) {
+                fillFinished = true;
+                break;
+            }
+            const row = fillQueue.shift();
+            if (!row) continue;
+            const article = row.tagName === 'ARTICLE' ? row : row.querySelector('article[data-adid], article.aditem');
+            const adId = getAdId(article);
+            if (!adId) continue;
+            const onPage = getMainListArticles(container).some(a => getAdId(a) === adId);
+            if (onPage || (pulled[adId] !== undefined && pulled[adId] < page)) continue;
+
+            container.appendChild(row);
+            pulled[adId] = page;
+            handleAdLists(); // runs the normal processing and filters on the new listing
+            if (!isListingVisible(article)) {
+                // Hidden by a filter: not counted and not remembered.
+                delete pulled[adId];
+                row.remove();
+            }
+        }
+    } finally {
+        savePulledMap();
+        fillRunning = false;
+    }
 }
 
 function injectListingControls(ad, adId, userId, userName, mapLink) {
@@ -403,7 +593,7 @@ function injectListingControls(ad, adId, userId, userName, mapLink) {
         blockBtn.onclick = (e) => {
             e.preventDefault();
             e.stopPropagation();
-            blockUser(userId, userName);
+            blockUser(userId, userName, blockBtn, 'Blockieren?');
         };
         controls.appendChild(blockBtn);
     }
@@ -463,15 +653,6 @@ function setupHoverPreview(ad, adId, detailUrl) {
     let current = 0;
     let paused = false;
 
-    const getDetails = async () => {
-        let data = detailCache.get(adId);
-        if (!data) {
-            data = await fetchDetailData(detailUrl);
-            detailCache.set(adId, data);
-        }
-        return data;
-    };
-
     const showImage = (images, index) => {
         current = index;
         imgEl.removeAttribute('srcset'); // srcset would override the src we set below
@@ -494,24 +675,14 @@ function setupHoverPreview(ad, adId, detailUrl) {
         }
     };
 
-    // Seller badge: loaded when the mouse enters the listing (not only the image).
-    ad.addEventListener('mouseenter', async () => {
-        try {
-            const data = await getDetails();
-            if (data.sellerAge || data.sellerRating) renderSellerBadge(ad, data.sellerAge, data.sellerRating);
-        } catch (e) {
-            console.error("KA Plus: Hover fetch failed", e);
-        }
-    });
-
     imgContainer.addEventListener('mouseenter', () => {
         hovering = true;
         startTimer = setTimeout(async () => {
             let data;
             try {
-                data = await getDetails();
+                data = await getAdDetails(adId, detailUrl);
             } catch (e) {
-                console.error("KA Plus: Hover fetch failed", e);
+                logFailureOnce("Image preview could not be loaded", e);
                 return;
             }
             const images = data.images;
@@ -557,34 +728,67 @@ function decodeAstroProps(value) {
     return value;
 }
 
-function extractImageListFromPageData(doc) {
-    const empty = { images: [], fullImages: [] };
+// Seller satisfaction levels as the page data names them (badge "rating").
+const RATING_LEVELS = [0, 1, 2]; // 0 = Naja, 1 = OK, 2 = TOP
+
+function readRatingLevel(userBadges) {
+    if (!Array.isArray(userBadges)) return null;
+    const level = userBadges.find(b => b && b.name === 'rating')?.level;
+    return RATING_LEVELS.includes(level) ? level : null;
+}
+
+// Older detail page layout (still served for some ads): the rating is a badge in the seller box,
+// e.g. <span class="userbadges-profile-rating"><i class="icon-rating-tag-1"></i>OK Zufriedenheit</span>.
+function readRatingFromMarkup(doc) {
+    const badge = doc.querySelector('.userbadges-profile-rating');
+    if (!badge) return null;
+    const level = Number(badge.querySelector('[class*="icon-rating-tag-"]')?.className.match(/icon-rating-tag-(\d)/)?.[1]);
+    if (RATING_LEVELS.includes(level)) return level;
+    const text = badge.textContent.toLowerCase();
+    if (text.includes('top')) return 2;
+    if (text.includes('ok')) return 1;
+    if (text.includes('naja')) return 0;
+    return null;
+}
+
+// Image list and seller rating from the page data. rating: 0, 1, 2 or null (no rating).
+function extractAdPageData(doc) {
+    const result = { images: [], fullImages: [], rating: null, found: false };
     for (const island of doc.querySelectorAll('astro-island[props]')) {
         const raw = island.getAttribute('props');
-        if (!raw.includes('imageList')) continue;
+        if (!raw.includes('imageDetails')) continue;
         try {
-            const list = decodeAstroProps(JSON.parse(raw))?.data?.imageDetails?.imageList;
-            if (!Array.isArray(list) || list.length === 0) continue;
-            const pick = (item, ...keys) => keys.map(k => item[k]).find(Boolean);
-            return {
-                images: list.map(i => pick(i, 'xLargeUrl', 'largeUrl')).filter(Boolean),
-                fullImages: list.map(i => pick(i, 'xxLargeUrl', 'xLargeUrl', 'largeUrl')).filter(Boolean)
-            };
+            const details = decodeAstroProps(JSON.parse(raw))?.data?.imageDetails;
+            if (!details) continue;
+            const list = details.imageList;
+            if (Array.isArray(list) && list.length > 0) {
+                const pick = (item, ...keys) => keys.map(k => item[k]).find(Boolean);
+                result.images = list.map(i => pick(i, 'xLargeUrl', 'largeUrl')).filter(Boolean);
+                result.fullImages = list.map(i => pick(i, 'xxLargeUrl', 'xLargeUrl', 'largeUrl')).filter(Boolean);
+            }
+            result.rating = readRatingLevel(details.userBadges);
+            result.found = true;
+            return result;
         } catch (e) {
-            console.warn("KA Plus: Could not read the image list from the page data", e);
+            console.warn("KA Plus: Could not read the page data", e);
         }
     }
-    return empty;
+    return result;
 }
 
 async function fetchDetailData(url) {
-    const res = await fetch(url);
+    const res = await fetch(url, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error("HTTP error " + res.status);
     const html = await res.text();
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
 
-    // 1. Extract Images: the complete list from the page data, else whatever the gallery shows
-    let { images: uniqueImages, fullImages } = extractImageListFromPageData(doc);
+    // Images: the complete list from the page data, else whatever the gallery shows
+    let { images: uniqueImages, fullImages, rating, found } = extractAdPageData(doc);
+    // A block or captcha page must not be read as "seller has no rating".
+    if (!found && !doc.querySelector('#viewad-title, #viewad-contact, .userprofile-vip, #viewad-main')) {
+        throw new Error("Not an ad page");
+    }
     if (uniqueImages.length === 0) {
         const imgEls = doc.querySelectorAll('.imagegallery-image img, .imagegallery-slide img, #viewad-image, .imagegallery img');
         uniqueImages = Array.from(new Set(Array.from(imgEls)
@@ -593,24 +797,155 @@ async function fetchDetailData(url) {
             .map(toFullSizeImageUrl)));
         fullImages = uniqueImages;
     }
+    if (rating === null) rating = readRatingFromMarkup(doc);
 
-    // 2. Extract Seller registration date & satisfaction rating
-    let sellerAge = '';
-    let sellerRating = '';
+    return { images: uniqueImages, fullImages, rating };
+}
 
-    const textNodes = Array.from(doc.querySelectorAll('#viewad-contact, .userprofile-details, aside'));
-    textNodes.forEach(el => {
-        const text = el.textContent;
-        // Match registration: "Aktiv seit 12.03.2018"
-        const ageMatch = text.match(/Aktiv seit\s+([0-9.]+)/i);
-        if (ageMatch) sellerAge = ageMatch[1];
-        
-        // Match satisfaction: "Zufriedenheit: Hoch"
-        const ratingMatch = text.match(/Zufriedenheit:\s+(\w+)/i) || text.match(/(Sehr)?\s*(Zufrieden)/i);
-        if (ratingMatch) sellerRating = ratingMatch[0].trim();
-    });
+// Fetches an ad's detail data once; parallel callers share the same request.
+function getAdDetails(adId, url) {
+    let request = adDetailRequests.get(adId);
+    if (!request) {
+        request = fetchDetailData(url).then(data => {
+            cacheRating(adId, data.rating);
+            return data;
+        });
+        request.catch(() => adDetailRequests.delete(adId)); // allow a retry after a failure
+        adDetailRequests.set(adId, request);
+    }
+    return request;
+}
 
-    return { images: uniqueImages, fullImages, sellerAge, sellerRating };
+/**
+ * ==========================================
+ * SELLER RATING (search result cards)
+ * ==========================================
+ * The rating is only on the detail page, so cards are queued when they come near the
+ * viewport and fetched a few at a time. Results are kept per tab in sessionStorage.
+ */
+const RATING_CACHE_KEY = 'ka_seller_ratings';
+const RATING_MAX_PARALLEL = 2;
+const RATING_PAUSE_MS = 150;
+const RATING_ROOT_MARGIN = '600px 0px';
+const RATING_RETRY_DELAY_MS = 3000;
+const RATING_CHIPS = {
+    2: { group: 'top', label: 'TOP', icon: 'smile' },
+    1: { group: 'ok', label: 'OK', icon: 'meh' },
+    0: { group: 'naja', label: 'Naja', icon: 'frown' }
+};
+
+let ratingCache = null;
+let ratingObserver = null;
+let ratingActive = 0;
+const ratingQueue = [];
+const ratingTargets = new WeakMap(); // card -> { adId, url, retried }
+
+function needsSellerRating() {
+    return settings.showSellerRating || settings.enableRatingFilter;
+}
+
+function getRatingCache() {
+    if (!ratingCache) {
+        try {
+            ratingCache = JSON.parse(sessionStorage.getItem(RATING_CACHE_KEY)) || {};
+        } catch (e) {
+            ratingCache = {};
+        }
+    }
+    return ratingCache;
+}
+
+// undefined = not loaded yet, null = seller has no rating, 0-2 = level
+function getCachedRating(adId) {
+    const cache = getRatingCache();
+    return Object.prototype.hasOwnProperty.call(cache, adId) ? cache[adId] : undefined;
+}
+
+function cacheRating(adId, rating) {
+    const cache = getRatingCache();
+    cache[adId] = rating ?? null;
+    try {
+        sessionStorage.setItem(RATING_CACHE_KEY, JSON.stringify(cache));
+    } catch (e) {
+        // Storage full or blocked: the in-memory cache still works for this page view.
+    }
+}
+
+function watchSellerRating(ad, adId, url) {
+    if (!needsSellerRating() || !url) return;
+
+    const cached = getCachedRating(adId);
+    if (cached !== undefined) {
+        applySellerRating(ad, cached);
+        return;
+    }
+
+    if (!ratingObserver) {
+        ratingObserver = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                if (!entry.isIntersecting) return;
+                ratingObserver.unobserve(entry.target);
+                ratingQueue.push(entry.target);
+            });
+            pumpRatingQueue();
+        }, { rootMargin: RATING_ROOT_MARGIN });
+    }
+    ratingTargets.set(ad, { adId, url });
+    ratingObserver.observe(ad);
+}
+
+function pumpRatingQueue() {
+    while (ratingActive < RATING_MAX_PARALLEL && ratingQueue.length > 0) {
+        const ad = ratingQueue.shift();
+        const target = ratingTargets.get(ad);
+        if (!target || !ad.isConnected) continue;
+
+        ratingActive++;
+        getAdDetails(target.adId, target.url)
+            .then(data => applySellerRating(ad, data.rating))
+            .catch(e => {
+                logFailureOnce("Seller rating could not be loaded", e);
+                if (target.retried || pageIsUnloading) return;
+                target.retried = true; // one retry, later
+                setTimeout(() => {
+                    ratingQueue.push(ad);
+                    pumpRatingQueue();
+                }, RATING_RETRY_DELAY_MS);
+            })
+            .finally(() => setTimeout(() => {
+                ratingActive--;
+                pumpRatingQueue();
+            }, RATING_PAUSE_MS));
+    }
+}
+
+function applySellerRating(ad, rating) {
+    const group = RATING_CHIPS[rating]?.group || 'none';
+    if (settings.enableRatingFilter && settings.hiddenRatings?.[group]) {
+        hideListingElement(ad);
+        // Fewer visible results may need the next page earlier.
+        if (settings.enableInfiniteScroll && nextPageUrl) checkScrollTrigger(true);
+        return;
+    }
+    if (settings.showSellerRating) renderRatingChip(ad, rating);
+}
+
+// The chip goes at the end of the card's top row (location), so the card keeps its height.
+function renderRatingChip(ad, rating) {
+    const chip = RATING_CHIPS[rating];
+    if (!chip || ad.querySelector('.ka-rating-chip')) return;
+
+    const row = ad.children[1]?.children[0]?.children[0] || ad.querySelector('.aditem-main--top--left');
+    if (!row) return;
+
+    const text = `Zufriedenheit: ${chip.label}`;
+    const el = document.createElement('span');
+    el.className = `ka-rating-chip ka-rating-${chip.group}`;
+    el.title = text;
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', text);
+    kaSetIconLabel(el, chip.icon, chip.label, 12);
+    row.appendChild(el);
 }
 
 function renderImagePreviewDots(container, images, onSelect) {
@@ -636,24 +971,6 @@ function renderImagePreviewDots(container, images, onSelect) {
 
     container.appendChild(dotsDiv);
     return dotsDiv;
-}
-
-function renderSellerBadge(ad, age, rating) {
-    if (ad.querySelector('.ka-seller-info-badge')) return;
-
-    let badgeText = '';
-    if (age) badgeText += `Seit ${age}`;
-    if (rating) badgeText += (badgeText ? ' | ' : '') + rating;
-    if (!badgeText) return;
-
-    // Goes at the end of the text column of the card (below the price), never as a column of its own.
-    const textColumn = ad.children[1]?.querySelector(':scope > .flex-col') || ad.children[1];
-    if (!textColumn) return;
-
-    const badge = document.createElement('span');
-    badge.className = 'ka-seller-info-badge';
-    badge.textContent = badgeText;
-    textColumn.appendChild(badge);
 }
 
 /**
@@ -735,7 +1052,7 @@ function injectBlockNextToName() {
     btn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        blockUser(seller.userId, seller.userName);
+        blockUser(seller.userId, seller.userName, btn);
     };
 
     const followBtn = document.querySelector('#follow-user-button');
@@ -769,7 +1086,7 @@ function injectDetailActions(adId, mapLink) {
         // Block button: next to the seller's name (see injectBlockNextToName)
         injectBlockNextToName();
 
-        // Three equally sized tiles in a two-column grid
+        // Compact tiles side by side in one row
         const actionsDiv = document.createElement('div');
         actionsDiv.className = 'ka-detail-actions';
 
@@ -961,11 +1278,11 @@ async function triggerImageDownloads(adId, btn) {
             flashButton(btn, 'alertCircle', 'Fehler beim Laden', 3000);
         } else {
             const label = result.saved === 1 ? '1 Bild gespeichert' : `${result.saved} Bilder gespeichert`;
-            flashButton(btn, 'checkCircle', result.failed ? `${label} (${result.failed} fehlgeschlagen)` : label, 3000);
+            flashButton(btn, 'checkCircle', result.failed ? `${result.saved} von ${result.saved + result.failed} gespeichert` : label, 3000);
         }
     } catch (e) {
         console.error("KA Plus: Saving the images failed", e);
-        if (btn) flashButton(btn, 'alertCircle', 'Speichern fehlgeschlagen', 3000);
+        if (btn) flashButton(btn, 'alertCircle', 'Nicht gespeichert', 3000);
     }
 }
 
@@ -1134,7 +1451,7 @@ function handleMyAdsPage() {
                 return;
             }
 
-            if (confirm("Möchtest du diese Anzeige neu einstellen? (Details kopieren, alte löschen, neue öffnen)")) {
+            kaArmConfirm(republishBtn, { label: 'Anzeige neu einstellen', prompt: 'Neu einstellen?', onConfirm: async () => {
                 try {
                     const data = await fetchDetailData(adLink.href);
                     
@@ -1169,7 +1486,7 @@ function handleMyAdsPage() {
                     console.error("KA Plus: Republish failed", err);
                     alert("Beim Kopieren der Anzeige ist ein Fehler aufgetreten.");
                 }
-            }
+            } });
         };
 
         actionGroup.appendChild(republishBtn);
@@ -1314,14 +1631,18 @@ async function hideAd(adId, element) {
     }
 }
 
-async function blockUser(userId, userName) {
-    if (confirm(`Möchtest du '${userName}' wirklich blockieren? Alle Anzeigen dieses Users werden in Zukunft ausgeblendet.`)) {
-        if (!blockedUsers.some(u => u.id === userId)) {
+// Asks inline at the clicked control (check mark / X), then blocks and reloads the page.
+function blockUser(userId, userName, trigger, prompt = '') {
+    kaArmConfirm(trigger, {
+        label: `${userName} blockieren`,
+        prompt,
+        onConfirm: async () => {
+            if (blockedUsers.some(u => u.id === userId)) return;
             blockedUsers.push({ id: userId, name: userName });
             await chrome.storage.local.set({ [STORAGE_KEYS.BLOCKED_USERS]: blockedUsers });
             location.reload(); // Reload page to filter blocked user's ads
         }
-    }
+    });
 }
 
 function escapeHtml(value) {
@@ -1342,6 +1663,10 @@ function getAdIdFromUrl(path) {
  */
 let infiniteScrollLoading = false;
 let nextPageUrl = null;
+let infiniteScrollFinished = false; // set once the last page was loaded
+let nextPageUrlGuessed = false; // nextPageUrl was constructed, not taken from a pagination link
+let failedPageLoads = 0;
+const RESULTS_PER_PAGE = 25;
 let scrollListenerAttached = false;
 
 function getAdContainer(rootDoc = document) {
@@ -1356,7 +1681,10 @@ function getAdContainer(rootDoc = document) {
 }
 
 function getPaginationElement(rootDoc = document) {
-    return rootDoc.querySelector('.pagination') || 
+    // Dec 2026 layout: <div id="srchrslt-pagination"><div id="pagination-container"> ... <a aria-label="Nächste">
+    return rootDoc.querySelector('#srchrslt-pagination') ||
+           rootDoc.querySelector('#pagination-container') ||
+           rootDoc.querySelector('.pagination') || 
            rootDoc.querySelector('.pagination-pages') || 
            rootDoc.querySelector('.pagination-pagination') || 
            rootDoc.querySelector('[class*="pagination"]');
@@ -1395,6 +1723,17 @@ function getNextPageButton(rootDoc = document) {
                                    testId.includes('next');
                         });
         if (nextBtn) return nextBtn;
+
+        // From page 5 on, the "next" arrow and the higher page numbers are spans with data-url
+        // instead of links: take the element numbered one above the current page (a plain span).
+        const current = Array.from(pagination.querySelectorAll('span'))
+            .find(el => !el.dataset.url && /^\d+$/.test(el.textContent.trim()));
+        if (current) {
+            const nextNumber = String(Number(current.textContent.trim()) + 1);
+            const byNumber = Array.from(pagination.querySelectorAll('a, [data-url]'))
+                .find(el => el.textContent.trim() === nextNumber);
+            if (byNumber) return byNumber;
+        }
     }
     
     // Fallback: only look document-wide using specific selectors (not text search)
@@ -1422,7 +1761,7 @@ const MAX_CONSECUTIVE_AUTO_LOADS = 5;
 let infiniteScrollRetryAfter = 0; // timestamp: no new fetch before this time after a failure
 
 function checkScrollTrigger(isAutoTrigger = false) {
-    if (infiniteScrollLoading || !settings.enableInfiniteScroll || !nextPageUrl) {
+    if (infiniteScrollLoading || infiniteScrollFinished || !settings.enableInfiniteScroll || !nextPageUrl) {
         return;
     }
     if (Date.now() < infiniteScrollRetryAfter) return;
@@ -1463,30 +1802,37 @@ function checkScrollTrigger(isAutoTrigger = false) {
     }
 }
 
+// Guesses the next page URL when the page has no pagination links. Kleinanzeigen puts the page
+// segment right before the keyword segment, after location and filter segments:
+//   /s-90763/preis::100/akku-staubsauger/k0l6808r20 -> /s-90763/preis::100/seite:2/akku-staubsauger/k0l6808r20
+//   /s-fahrrad/k0                                    -> /s-seite:2/fahrrad/k0
+//   /s-zu-verschenken-tauschen/90513/c272l5659r10    -> /s-zu-verschenken-tauschen/90513/seite:2/c272l5659r10
 function constructNextPageUrlFallback(currentUrlString) {
     try {
         const urlObj = new URL(currentUrlString);
-        let path = urlObj.pathname;
-        
-        if (path.endsWith('/')) {
-            path = path.slice(0, -1);
-        }
-        
-        const segments = path.split('/');
-        const pageMatch = path.match(/\/seite:(\d+)(\/|$)/);
-        
-        if (pageMatch) {
-            const curPage = parseInt(pageMatch[1], 10);
-            const nextPage = curPage + 1;
-            urlObj.pathname = path.replace(/\/seite:\d+(\/|$)/, `/seite:${nextPage}$1`);
+        const segments = urlObj.pathname.split('/').filter(Boolean);
+        const pageRe = /^(s-)?seite:(\d+)$/;
+        const pageIndex = segments.findIndex(seg => pageRe.test(seg));
+
+        if (pageIndex >= 0) {
+            const [, prefix = '', page] = segments[pageIndex].match(pageRe);
+            segments[pageIndex] = `${prefix}seite:${Number(page) + 1}`;
+        } else if (segments.length > 0) {
+            const last = segments.length - 1;
+            // With a keyword search (last segment "k0..."), the keyword is the segment before it.
+            const insertAt = last >= 1 && /^k0/.test(segments[last]) ? last - 1 : last;
+            if (insertAt === 0) {
+                segments[0] = 's-seite:2/' + segments[0].replace(/^s-/, '');
+            } else {
+                segments.splice(insertAt, 0, 'seite:2');
+            }
         } else {
-            // Insert seite:2 before the last segment
-            segments.splice(segments.length - 1, 0, 'seite:2');
-            urlObj.pathname = segments.join('/');
+            return null;
         }
+        urlObj.pathname = '/' + segments.join('/');
         return urlObj.href;
     } catch (e) {
-        console.error("KA Plus: Failed to construct fallback next URL", e);
+        console.debug("KA Plus: Could not construct the next page URL", e);
         return null;
     }
 }
@@ -1502,9 +1848,20 @@ function setupInfiniteScroll() {
         nextPageUrl = hrefAttr ? new URL(hrefAttr, window.location.origin).href : null;
     }
     
-    if (!nextPageUrl) {
+    if (!nextPageUrl && getPaginationElement()) {
+        // Pagination without a "next" link: this is the last page.
+        console.log("KA Plus: Single or last page, nothing to load.");
+        infiniteScrollFinished = true; // stays initialized, so it is not set up again
+        return;
+    } else if (!nextPageUrl && adTable.querySelectorAll('article[data-adid], article.aditem').length < RESULTS_PER_PAGE) {
+        // No pagination at all and less than a full page of results: there is only this page.
+        console.log("KA Plus: Only one page of results, nothing to load.");
+        infiniteScrollFinished = true; // stays initialized, so it is not set up again
+        return;
+    } else if (!nextPageUrl) {
         // Fallback: construct page URL programmatically from current URL
         nextPageUrl = constructNextPageUrlFallback(window.location.href);
+        nextPageUrlGuessed = true;
         console.log("KA Plus: Next button not found in DOM. Using constructed fallback next page URL:", nextPageUrl);
     } else {
         console.log("KA Plus: Resolved initial next page URL:", nextPageUrl);
@@ -1524,9 +1881,10 @@ function setupInfiniteScroll() {
 }
 
 async function loadNextPage() {
-    if (!nextPageUrl) return;
+    if (!nextPageUrl || infiniteScrollFinished) return;
 
     const currentUrlToFetch = nextPageUrl;
+    const urlWasGuessed = nextPageUrlGuessed;
     // Set to null immediately to prevent duplicate async trigger
     nextPageUrl = null;
     infiniteScrollLoading = true;
@@ -1562,7 +1920,10 @@ async function loadNextPage() {
         // Retry transient network errors a few times before giving up.
         let res = null;
         let lastErr = null;
-        for (let attempt = 0; attempt < 3; attempt++) {
+        // A guessed URL that does not exist ends in a 404 or a redirect loop ("Failed to fetch"),
+        // so it is not retried; each try of a redirect loop costs about 20 requests.
+        const attempts = urlWasGuessed ? 1 : 2;
+        for (let attempt = 0; attempt < attempts; attempt++) {
             try {
                 res = await fetch(fetchUrl.href, { credentials: 'same-origin' });
                 if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429)) break;
@@ -1571,7 +1932,12 @@ async function loadNextPage() {
                 lastErr = e;
             }
             res = null;
-            await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
+            if (attempt + 1 < attempts) await new Promise(r => setTimeout(r, 1500));
+        }
+        if (urlWasGuessed && (!res || res.status === 404)) {
+            console.log("KA Plus: Guessed next page does not exist. End of results.");
+            finishInfiniteScroll(spinner);
+            return;
         }
         if (!res) throw lastErr || new Error("Network error");
         if (!res.ok) throw new Error("HTTP error " + res.status);
@@ -1581,36 +1947,41 @@ async function loadNextPage() {
         const doc = parser.parseFromString(html, 'text/html');
 
         const nextTable = getAdContainer(doc);
-        let appendedAds = 0;
-        if (nextTable) {
-            const nextItems = Array.from(nextTable.children);
-            // Filter to only real ad items — ignore placeholder/banner children
-            const realItems = nextItems.filter(item =>
-                item.querySelector('article[data-adid], article.aditem') ||
-                item.tagName === 'ARTICLE'
-            );
+        // Kleinanzeigen answers a page number beyond the last page with the last page again,
+        // so only listings that are not on the page yet count as new.
+        const nextItems = nextTable ? Array.from(nextTable.children) : [];
+        const knownIds = new Set(Array.from(document.querySelectorAll('article[data-adid], article.aditem'))
+            .map(getAdId).filter(Boolean));
+        const newAdItems = new Set();
+        nextItems.forEach(item => {
+            const article = item.tagName === 'ARTICLE' ? item : item.querySelector('article[data-adid], article.aditem');
+            if (!article) return;
+            const adId = getAdId(article);
+            if (!adId || knownIds.has(adId)) return;
+            knownIds.add(adId); // also drops duplicates within the fetched page
+            newAdItems.add(item);
+        });
 
-            if (realItems.length === 0) {
-                // No real ads found — we've hit the end
-                console.log("KA Plus: Fetched page contains no ads. End of results.");
-                nextPageUrl = null;
-                setSpinnerStatus(spinner, 'checkCircle', 'Keine weiteren Anzeigen gefunden.');
-                return;
-            }
-
-            console.log(`KA Plus: Appending ${nextItems.length} new items (${realItems.length} real ads).`);
-            appendedAds = realItems.length;
-            nextItems.forEach(item => {
-                parentContainer.appendChild(item);
-            });
-            
-            try {
-                window.history.replaceState({}, '', currentUrlToFetch);
-            } catch (e) {}
-
-            // Process the newly added listings
-            handleAdLists();
+        if (newAdItems.size === 0) {
+            console.log("KA Plus: Fetched page has no new ads. End of results.");
+            finishInfiniteScroll(spinner);
+            return;
         }
+
+        // Banner and placeholder rows only come along with new ads; handleAdLists() hides them.
+        const itemsToAppend = nextItems.filter(item => {
+            const hasArticle = item.tagName === 'ARTICLE' || item.querySelector('article[data-adid], article.aditem');
+            return hasArticle ? newAdItems.has(item) : true;
+        });
+        console.log(`KA Plus: Appending ${itemsToAppend.length} items (${newAdItems.size} new ads).`);
+        itemsToAppend.forEach(item => parentContainer.appendChild(item));
+
+        try {
+            window.history.replaceState({}, '', currentUrlToFetch);
+        } catch (e) {}
+
+        // Process the newly added listings
+        handleAdLists();
 
         // Find the next URL from the background-fetched document only.
         // We intentionally do NOT sync the live pagination DOM — overwriting it
@@ -1624,37 +1995,60 @@ async function loadNextPage() {
                 const candidate = new URL(hrefAttr, window.location.origin).href;
                 if (candidate !== currentUrlToFetch) {
                     resolvedNextUrl = candidate;
+                    nextPageUrlGuessed = false;
                 }
             }
+        }
+
+        // A pagination without a "next" link means this was the last page. The constructed
+        // fallback URL is only for layouts where no pagination is found at all.
+        if (!resolvedNextUrl && getPaginationElement(doc)) {
+            console.log("KA Plus: Last page reached (pagination without a next link).");
+            finishInfiniteScroll(spinner);
+            return;
         }
 
         // Fallback: construct next URL programmatically from the URL we just fetched
         if (!resolvedNextUrl) {
             resolvedNextUrl = constructNextPageUrlFallback(currentUrlToFetch);
+            nextPageUrlGuessed = true;
             console.log("KA Plus: next button not found in fetched doc, using fallback URL:", resolvedNextUrl);
         } else {
             console.log("KA Plus: Next page URL from fetched doc:", resolvedNextUrl);
         }
 
+        failedPageLoads = 0;
         if (resolvedNextUrl) {
             nextPageUrl = resolvedNextUrl;
             spinner.style.display = 'none';
         } else {
-            nextPageUrl = null;
-            setSpinnerStatus(spinner, 'checkCircle', 'Keine weiteren Anzeigen gefunden.');
             console.log("KA Plus: No more pages to load.");
+            finishInfiniteScroll(spinner);
         }
     } catch (err) {
-        console.warn("KA Plus: Failed to load next page", err);
+        if (pageIsUnloading) return;
+        logFailureOnce("Next page could not be loaded", err);
         nextPageUrl = currentUrlToFetch; // Restore link to retry
-        infiniteScrollRetryAfter = Date.now() + 15000; // no retry flood while scrolling
+        nextPageUrlGuessed = urlWasGuessed;
+        failedPageLoads++;
+        // One automatic retry after a pause; after that only the "Erneut versuchen" link loads again.
+        infiniteScrollRetryAfter = failedPageLoads >= 2 ? Infinity : Date.now() + 15000;
         setSpinnerStatus(spinner, 'alertCircle', 'Fehler beim Laden der nächsten Seite.', 'Erneut versuchen', () => {
             infiniteScrollRetryAfter = 0;
+            failedPageLoads = 0;
             loadNextPage();
         });
     } finally {
         infiniteScrollLoading = false;
     }
+}
+
+// End of the results: no further loads, neither by scrolling nor by the auto-load check.
+function finishInfiniteScroll(spinner) {
+    nextPageUrl = null;
+    infiniteScrollFinished = true;
+    spinner.style.display = 'block';
+    setSpinnerStatus(spinner, 'checkCircle', 'Keine weiteren Anzeigen gefunden.');
 }
 
 // Status line below the result list: icon, message and an optional action link.

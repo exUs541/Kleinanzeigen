@@ -24,6 +24,7 @@
       ],
       "js": [
         "icons.js",
+        "inline-confirm.js",
         "image-saver.js",
         "content.js"
       ],
