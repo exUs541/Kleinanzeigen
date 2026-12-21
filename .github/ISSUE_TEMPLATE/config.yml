@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Feedback form
+    url: https://exus541.github.io/portfolio/feedback.html
+    about: General feedback and questions about the extensions.
+  - name: Report a security vulnerability
+    url: https://github.com/exUs541/Kleinanzeigen/security/advisories/new
+    about: Please report security problems privately, not as a public issue.

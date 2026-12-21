@@ -19,6 +19,10 @@ A push that does not change the version builds and verifies the package but publ
 nothing. Pushes that only touch docs, Markdown, store artwork or `.github/` do not start
 the workflow at all.
 
+When a store accepts the new version, the workflow also creates a **GitHub Release** `v<version>` with notes
+generated from the merged pull requests (grouped by label, see `.github/release.yml`) and the uploaded
+package attached. If the release page already exists it is left alone.
+
 Run it by hand under **Actions > Store Release > Run workflow**. Tick *Dry run* to build and
 verify the package without publishing (useful after changing the pipeline).
 

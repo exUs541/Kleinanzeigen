@@ -1,0 +1,18 @@
+# Groups the automatically generated GitHub release notes by pull request label.
+changelog:
+  exclude:
+    labels:
+      - skip-changelog
+    authors:
+      - dependabot
+  categories:
+    - title: New features
+      labels: [enhancement, feature]
+    - title: Bug fixes
+      labels: [bug, fix]
+    - title: Documentation
+      labels: [documentation]
+    - title: Maintenance
+      labels: [chore, dependencies, ci]
+    - title: Other changes
+      labels: ["*"]
