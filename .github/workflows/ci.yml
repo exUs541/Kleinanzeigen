@@ -1,0 +1,40 @@
+name: CI
+
+# Checks every pull request and every push to the default branch. It only reads the code:
+# nothing here uploads to a store (that is the separate "Store Release" workflow).
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Validate extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # Manifest V3, version format, locales, JSON and JavaScript syntax, no remote code.
+      - name: Validate manifest and sources
+        run: node .github/scripts/validate-extension.mjs
+
+      # The same packaging step the release uses: fails when the manifest or a page
+      # references a file that would be missing from the store package.
+      - name: Verify store package
+        run: node .github/scripts/package-extension.mjs

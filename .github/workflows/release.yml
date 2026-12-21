@@ -323,3 +323,39 @@ jobs:
             https://api.github.com/repos/exUs541/portfolio/dispatches \
             -d @payload.json \
             || echo "::warning::Could not notify the portfolio repository."
+
+  github-release:
+    name: GitHub Release
+    needs: [package, chrome, edge]
+    # Same condition as the portfolio notification: only when a store really accepted a new
+    # version. Creates the tag v<version>, release notes from the merged pull requests (see
+    # .github/release.yml) and attaches the exact package that was uploaded.
+    if: >-
+      always() && needs.package.outputs.publish == 'true' &&
+      (needs.chrome.outputs.published == 'true' || needs.edge.outputs.published == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download package
+        uses: actions/download-artifact@v4
+        with:
+          name: extension-package
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ needs.package.outputs.name }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          TAG="v$VERSION"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice::Release $TAG already exists."
+            exit 0
+          fi
+          ASSET="$(basename "$GITHUB_REPOSITORY")-$VERSION.zip"
+          mv extension.zip "$ASSET"
+          # A failed release page must not turn a successful store release red.
+          gh release create "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "$NAME $VERSION" --generate-notes --latest \
+            || echo "::warning::Could not create the GitHub release $TAG."

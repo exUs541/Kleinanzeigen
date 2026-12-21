@@ -9,6 +9,7 @@
   <a href="https://microsoftedge.microsoft.com/addons/detail/kleinanzeigen-plus/ncgkiamlocngkencbhjpjjppbjofffih"><img alt="Microsoft Edge Add-ons" src="https://img.shields.io/badge/Edge%20Add--ons-Install-0078D4?logo=microsoftedge&logoColor=white"></a>
   <a href="https://exus541.github.io/portfolio/details/kleinanzeigen.html"><img alt="Website" src="https://img.shields.io/badge/Website-exus541.github.io-111827"></a>
   <img alt="Manifest V3" src="https://img.shields.io/badge/Manifest-V3-34A853">
+  <a href="https://github.com/exUs541/Kleinanzeigen/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/exUs541/Kleinanzeigen/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: CC BY-NC 4.0" src="https://img.shields.io/badge/License-CC%20BY--NC%204.0-lightgrey"></a>
 </p>
 
@@ -81,6 +82,8 @@ The extension runs straight from this folder, there is no build step.
 | `.github/` | release pipeline, see [RELEASING.md](.github/RELEASING.md) |
 
 Kleinanzeigen is a trademark of Kleinanzeigen GmbH, eBay is a trademark of eBay Inc. Both names are used only to describe compatibility.
+
+Contributions are welcome, see [CONTRIBUTING](.github/CONTRIBUTING.md). Please report security problems privately, see [SECURITY](.github/SECURITY.md).
 
 ## License
 
