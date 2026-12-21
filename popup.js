@@ -14,7 +14,7 @@ const STORAGE_KEYS = {
 };
 
 // Features that show a "Neu" tag in the popup until the user touches their switch once.
-const NEW_FEATURES = ['hideNearbyResults', 'enableTitleFilter'];
+const NEW_FEATURES = ['hideNearbyResults', 'enableTitleFilter', 'showSellerRating', 'enableRatingFilter', 'fillPages'];
 
 const DEFAULT_SETTINGS = {
     hideSponsored: true,
@@ -28,6 +28,10 @@ const DEFAULT_SETTINGS = {
     enableNotes: true,
     enableInfiniteScroll: true,
     hideNearbyResults: false,
+    showSellerRating: false,
+    enableRatingFilter: false,
+    hiddenRatings: { top: false, ok: false, naja: false, none: false },
+    fillPages: false,
     chatSnippets: [
         "Hallo, ist das noch zu haben?",
         "Ich habe Interesse daran. Wann könnte ich es abholen?",
@@ -149,6 +153,22 @@ async function saveSettings() {
     await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: currentSettings });
 }
 
+// The rating groups can only be chosen while the rating filter is switched on.
+function renderRatingFilterState() {
+    const on = document.getElementById('opt-rating-filter').checked;
+    const fields = document.getElementById('rating-filter-fields');
+    fields.classList.toggle('is-disabled', !on);
+    fields.disabled = !on;
+}
+
+// Filling pages only works without infinite scroll (that list has no pages to fill).
+function renderFillPagesState() {
+    const scrollOn = document.getElementById('opt-infinite-scroll').checked;
+    document.getElementById('opt-fill-pages').disabled = scrollOn;
+    document.getElementById('fill-pages-row').classList.toggle('is-disabled', scrollOn);
+    document.getElementById('fill-pages-hint').hidden = !scrollOn;
+}
+
 // 4. Update UI Fields and Lists
 async function updateUI() {
     // A. Bind Checkboxes and Textarea with values
@@ -159,12 +179,21 @@ async function updateUI() {
     document.getElementById('opt-title-filter').checked = currentSettings.enableTitleFilter;
     document.getElementById('blacklist-input').value = currentSettings.blacklistKeywords.join('\n');
     renderTitleFilterState();
-    
+    document.getElementById('opt-show-rating').checked = currentSettings.showSellerRating;
+    document.getElementById('opt-rating-filter').checked = currentSettings.enableRatingFilter;
+    const hiddenRatings = { ...DEFAULT_SETTINGS.hiddenRatings, ...currentSettings.hiddenRatings };
+    document.querySelectorAll('#rating-filter-fields input[data-rating]').forEach(input => {
+        input.checked = Boolean(hiddenRatings[input.dataset.rating]);
+    });
+    renderRatingFilterState();
+
     document.getElementById('opt-image-previews').checked = currentSettings.enableImagePreviews;
     document.getElementById('opt-enable-maps').checked = currentSettings.enableMaps;
     document.getElementById('opt-price-compare').checked = currentSettings.enablePriceCompare;
     document.getElementById('opt-enable-notes').checked = currentSettings.enableNotes;
     document.getElementById('opt-infinite-scroll').checked = currentSettings.enableInfiniteScroll;
+    document.getElementById('opt-fill-pages').checked = currentSettings.fillPages;
+    renderFillPagesState();
 
     // B. Fetch other stored data counts
     const data = await chrome.storage.local.get([
@@ -211,12 +240,27 @@ function bindSettingsControls() {
     bindToggle('opt-hide-nearby', 'hideNearbyResults');
     document.getElementById('opt-title-filter').addEventListener('change', renderTitleFilterState);
     bindToggle('opt-title-filter', 'enableTitleFilter');
+    bindToggle('opt-show-rating', 'showSellerRating');
+    document.getElementById('opt-rating-filter').addEventListener('change', renderRatingFilterState);
+    bindToggle('opt-rating-filter', 'enableRatingFilter');
+    document.querySelectorAll('#rating-filter-fields input[data-rating]').forEach(input => {
+        input.onchange = async () => {
+            currentSettings.hiddenRatings = {
+                ...DEFAULT_SETTINGS.hiddenRatings,
+                ...currentSettings.hiddenRatings,
+                [input.dataset.rating]: input.checked
+            };
+            await saveSettings();
+        };
+    });
     
     bindToggle('opt-image-previews', 'enableImagePreviews');
     bindToggle('opt-enable-maps', 'enableMaps');
     bindToggle('opt-price-compare', 'enablePriceCompare');
     bindToggle('opt-enable-notes', 'enableNotes');
     bindToggle('opt-infinite-scroll', 'enableInfiniteScroll');
+    document.getElementById('opt-infinite-scroll').addEventListener('change', renderFillPagesState);
+    bindToggle('opt-fill-pages', 'fillPages');
 
     const blacklistInput = document.getElementById('blacklist-input');
     blacklistInput.oninput = async () => {
@@ -235,26 +279,47 @@ function bindSettingsControls() {
     };
 
     // Clear lists & settings buttons
-    document.getElementById('clear-seen').onclick = async () => {
-        if (confirm('Gesehen-Liste wirklich leeren?')) {
+    const clearSeen = document.getElementById('clear-seen');
+    clearSeen.onclick = () => kaArmConfirm(clearSeen, {
+        label: 'Gesehen-Liste leeren',
+        onConfirm: async () => {
             await chrome.storage.local.set({ [STORAGE_KEYS.SEEN_ADS]: [] });
             await updateUI();
         }
-    };
+    });
 
-    document.getElementById('clear-hidden').onclick = async () => {
-        if (confirm('Ausblend-Liste wirklich leeren?')) {
+    const clearHidden = document.getElementById('clear-hidden');
+    clearHidden.onclick = () => kaArmConfirm(clearHidden, {
+        label: 'Ausblend-Liste leeren',
+        onConfirm: async () => {
             await chrome.storage.local.set({ [STORAGE_KEYS.HIDDEN_ADS]: [], [STORAGE_KEYS.HIDDEN_META]: {} });
             await updateUI();
         }
-    };
+    });
 
-    document.getElementById('reset-settings').onclick = async () => {
-        if (confirm('Möchtest du alle Einstellungen und Vorlagen auf Standard zurücksetzen?')) {
+    const resetBtn = document.getElementById('reset-settings');
+    resetBtn.onclick = () => kaArmConfirm(resetBtn, {
+        label: 'Einstellungen und Vorlagen zurücksetzen',
+        prompt: 'Wirklich zurücksetzen?',
+        onConfirm: async () => {
             currentSettings = { ...DEFAULT_SETTINGS };
             await saveSettings();
             await chrome.storage.local.set({ [STORAGE_KEYS.TEMPLATES]: [] });
             await updateUI();
+        }
+    });
+
+    // The "Ausgeblendet" tile leads to the list of hidden listings.
+    const hiddenTile = document.getElementById('hidden-stat');
+    const openHiddenList = () => {
+        document.querySelector('.tab-btn[data-tab="tab-blocked"]').click();
+        document.getElementById('hidden-list-heading').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    };
+    hiddenTile.onclick = openHiddenList;
+    hiddenTile.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openHiddenList();
         }
     };
 }
@@ -362,8 +427,9 @@ function renderTemplatesList(templates) {
     });
 
     list.querySelectorAll('.delete-tpl-btn').forEach(btn => {
-        btn.onclick = async () => {
-            if (confirm('Diese Vorlage wirklich löschen?')) {
+        btn.onclick = () => kaArmConfirm(btn, {
+            label: 'Vorlage löschen',
+            onConfirm: async () => {
                 const idx = parseInt(btn.dataset.index, 10);
                 const data = await chrome.storage.local.get(STORAGE_KEYS.TEMPLATES);
                 const currentTemplates = data[STORAGE_KEYS.TEMPLATES] || [];
@@ -371,7 +437,7 @@ function renderTemplatesList(templates) {
                 await chrome.storage.local.set({ [STORAGE_KEYS.TEMPLATES]: currentTemplates });
                 updateUI();
             }
-        };
+        });
     });
 }
 

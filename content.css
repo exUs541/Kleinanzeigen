@@ -162,34 +162,38 @@
 /* Detail Page Action Section */
 /* Action buttons under "Anzeige teilen": same look as Kleinanzeigen's own outlined buttons */
 .ka-detail-actions {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
     margin-top: 12px;
 }
 
+/* All tiles share one row (two or three, depending on whether the map is available) */
 .ka-detail-grid {
-    display: contents;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 8px;
 }
 
 .ka-detail-btn {
     box-sizing: border-box;
-    display: inline-flex;
+    display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 4px;
     width: 100%;
-    min-height: 44px;
-    padding: 8px 16px;
+    min-width: 0;
+    min-height: 60px;
+    padding: 8px 6px;
     border: 2px solid #95958e;
-    border-radius: 9999px;
+    border-radius: 16px;
     background: transparent;
     color: #326916;
     font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
-    line-height: 1.3;
-    white-space: nowrap;
+    line-height: 1.2;
+    text-align: center;
+    overflow-wrap: anywhere;
     text-decoration: none;
     cursor: pointer;
     transition: background-color 0.15s ease;
@@ -206,8 +210,9 @@
 }
 
 .ka-detail-btn .ka-icon {
-    width: 1.25em;
-    height: 1.25em;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
 }
 
 /* Block button next to the seller's name */
@@ -422,20 +427,24 @@
     background: #1e293b;
 }
 
-/* Seller Badge display on cards */
-.ka-seller-info-badge {
+/* Seller rating chip in the top row of a search result card */
+.ka-rating-chip {
     display: inline-flex;
-    align-self: flex-start;
+    flex-shrink: 0;
     align-items: center;
-    margin-top: 4px;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    color: #475569;
-    padding: 2px 6px;
+    gap: 3px;
+    margin-left: 8px;
+    padding: 1px 6px;
     border-radius: 4px;
     font-size: 11px;
-    font-weight: 500;
+    font-weight: 600;
+    line-height: 16px;
+    white-space: nowrap;
 }
+.ka-rating-chip svg { flex-shrink: 0; }
+.ka-rating-top { background: #e6f4d7; color: #326916; }
+.ka-rating-ok { background: #fdf1d3; color: #8a5a00; }
+.ka-rating-naja { background: #fde2e1; color: #b42318; }
 
 /* Fade-in animations */
 @keyframes ka-fade-in {
@@ -505,4 +514,42 @@
 
 @media (prefers-reduced-motion: reduce) {
     .ka-detail-btn.ka-btn-flash { animation: none; }
+}
+
+/* Inline confirmation (check mark / X) that replaces confirm() dialogs */
+.ka-confirm {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    vertical-align: middle;
+    animation: ka-confirm-in .15s ease-out;
+}
+.ka-confirm-text { font-size: 12px; font-weight: 600; color: #b91c1c; white-space: nowrap; }
+.ka-confirm-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 6px;
+    cursor: pointer;
+    font: inherit;
+    line-height: 1;
+}
+/* The site styles plain buttons; keep the pair compact. */
+.ka-confirm .ka-confirm-btn { box-sizing: border-box; width: 22px; height: 22px; min-width: 0; min-height: 0; margin: 0; flex: 0 0 auto; }
+.ka-confirm { margin: 0 4px; }
+.ka-confirm-ok { border: 1px solid #326916; background: #326916; color: #fff; }
+.ka-confirm-ok:hover { background: #24500f; }
+.ka-confirm-cancel { border: 1px solid #fca5a5; background: #fff; color: #b91c1c; }
+.ka-confirm-cancel:hover { background: #fee2e2; }
+.ka-confirm-btn:focus-visible { outline: 2px solid #326916; outline-offset: 1px; }
+@keyframes ka-confirm-in {
+    from { opacity: 0; transform: scale(.85); }
+    to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ka-confirm { animation: none; }
 }

@@ -29,6 +29,8 @@
 - **Download images**: save all photos of a listing into its own folder (`Kleinanzeigen_<listing ID>`) in your Downloads folder.
 - **Block sellers**: block a seller on the listing page; their listings are hidden afterwards. Manage the list in the popup.
 - **Map and templates**: open a listing's location in Google Maps, and save a listing as a template for new ads.
+- **Seller rating**: shows the seller's satisfaction (TOP, OK, Naja) as a small label on every search result and can hide listings with chosen ratings. Switch it on in the popup under "Filter".
+- **Fill pages**: hidden listings are replaced by listings from the next page, so every page shows the same number of results (only without endless scrolling; switch it on in the popup under "Filter").
 - **Reply snippets and CSV export**: insert standard questions into the message field with one click; export the shown search results as CSV (ID, title, link).
 
 | | |
