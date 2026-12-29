@@ -29,6 +29,13 @@ const DEFAULT_SETTINGS = {
     enablePriceCompare: true,
     enableNotes: true,
     markSeenAds: true,
+    // How seen and favorite listings look (popup, tab "Hilfen").
+    seenLabel: true,
+    seenDim: true,
+    seenColor: '#85b014',
+    favoriteFrame: true,
+    favoriteBadge: true,
+    favoriteColor: '#e11d48',
     enableFavorites: true,
     enableCardMessages: true,
     enableTags: true,
@@ -116,11 +123,23 @@ async function init() {
         
         console.log("KA Plus: Settings loaded successfully:", settings);
         
+        applyAppearance(settings);
         isInitialized = true;
         processPage();
     } catch (e) {
         console.error("KA Plus: Error during initialization:", e);
     }
+}
+
+// Styles read these root classes and colours, so a change in the popup shows without a reload.
+function applyAppearance(look) {
+    const root = document.documentElement;
+    root.classList.toggle('ka-no-seen-label', !look.seenLabel);
+    root.classList.toggle('ka-no-seen-dim', !look.seenDim);
+    root.classList.toggle('ka-no-fav-frame', !look.favoriteFrame);
+    root.classList.toggle('ka-no-fav-badge', !look.favoriteBadge);
+    root.style.setProperty('--ka-seen-color', look.seenColor);
+    root.style.setProperty('--ka-fav-color', look.favoriteColor);
 }
 
 // Route to proper handlers based on URL
@@ -2161,6 +2180,9 @@ function showSwitchBanner(isOn) {
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && isInitialized && changes[STORAGE_KEYS.SETTINGS]) {
+        applyAppearance({ ...DEFAULT_SETTINGS, ...changes[STORAGE_KEYS.SETTINGS].newValue });
+    }
     if (area === 'local' && changes.extensionEnabled) {
         showSwitchBanner(changes.extensionEnabled.newValue !== false);
     }

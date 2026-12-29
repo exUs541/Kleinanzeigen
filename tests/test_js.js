@@ -55,6 +55,8 @@ global.document = {
         scrollTop: 0
     },
     documentElement: {
+        classList: { toggle: () => {} },
+        style: { setProperty: () => {} },
         scrollHeight: 1200,
         offsetHeight: 1200,
         clientHeight: 1200,

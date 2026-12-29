@@ -160,6 +160,39 @@
                 </label>
             </div>
 
+            <fieldset id="seen-look" class="form-group rating-filter look-fields">
+                <legend>So sieht „Gesehen“ aus</legend>
+                <div class="rating-options">
+                    <label class="rating-option"><input type="checkbox" data-look="seenLabel">Schild „Gesehen“</label>
+                    <label class="rating-option"><input type="checkbox" data-look="seenDim">Ausgrauen</label>
+                </div>
+                <div class="swatches" role="radiogroup" aria-label="Farbe">
+                    <label class="swatch" style="--swatch: #85b014" title="Hellgrün"><input type="radio" name="seenColor" value="#85b014" aria-label="Hellgrün"></label>
+                    <label class="swatch" style="--swatch: #e11d48" title="Rot"><input type="radio" name="seenColor" value="#e11d48" aria-label="Rot"></label>
+                    <label class="swatch" style="--swatch: #ea580c" title="Orange"><input type="radio" name="seenColor" value="#ea580c" aria-label="Orange"></label>
+                    <label class="swatch" style="--swatch: #ca8a04" title="Gelb"><input type="radio" name="seenColor" value="#ca8a04" aria-label="Gelb"></label>
+                    <label class="swatch" style="--swatch: #65a30d" title="Grün"><input type="radio" name="seenColor" value="#65a30d" aria-label="Grün"></label>
+                    <label class="swatch" style="--swatch: #2563eb" title="Blau"><input type="radio" name="seenColor" value="#2563eb" aria-label="Blau"></label>
+                    <label class="swatch" style="--swatch: #7c3aed" title="Violett"><input type="radio" name="seenColor" value="#7c3aed" aria-label="Violett"></label>
+                </div>
+            </fieldset>
+            <fieldset id="favorite-look" class="form-group rating-filter look-fields">
+                <legend>So sehen Favoriten aus</legend>
+                <div class="rating-options">
+                    <label class="rating-option"><input type="checkbox" data-look="favoriteFrame">Farbiger Rahmen</label>
+                    <label class="rating-option"><input type="checkbox" data-look="favoriteBadge">Schild „Favorit“</label>
+                </div>
+                <div class="swatches" role="radiogroup" aria-label="Farbe">
+                    <label class="swatch" style="--swatch: #e11d48" title="Rot"><input type="radio" name="favoriteColor" value="#e11d48" aria-label="Rot"></label>
+                    <label class="swatch" style="--swatch: #ea580c" title="Orange"><input type="radio" name="favoriteColor" value="#ea580c" aria-label="Orange"></label>
+                    <label class="swatch" style="--swatch: #ca8a04" title="Gelb"><input type="radio" name="favoriteColor" value="#ca8a04" aria-label="Gelb"></label>
+                    <label class="swatch" style="--swatch: #65a30d" title="Grün"><input type="radio" name="favoriteColor" value="#65a30d" aria-label="Grün"></label>
+                    <label class="swatch" style="--swatch: #2563eb" title="Blau"><input type="radio" name="favoriteColor" value="#2563eb" aria-label="Blau"></label>
+                    <label class="swatch" style="--swatch: #7c3aed" title="Violett"><input type="radio" name="favoriteColor" value="#7c3aed" aria-label="Violett"></label>
+                </div>
+                <p class="help">Das ausgefüllte Herz am Button bleibt immer.</p>
+            </fieldset>
+
             <div class="stats-mini">
                 <div class="mini-stat">
                     <span id="count-seen" class="value">0</span>

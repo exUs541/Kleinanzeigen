@@ -338,6 +338,16 @@ button.ka-tag[aria-pressed="false"] { background: transparent; border-color: var
 .rating-option input { width: 13px; height: 13px; margin: 0; accent-color: var(--accent); }
 .form-group.is-disabled .rating-option { cursor: not-allowed; }
 
+/* How seen and favorite listings look */
+.look-fields { margin-top: 12px; }
+.look-fields .help { margin: 6px 0 0; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.swatch { display: inline-flex; margin: 0; cursor: pointer; }
+.swatch input { appearance: none; width: 20px; height: 20px; margin: 0; border-radius: 50%; background: var(--swatch); cursor: inherit; }
+.swatch input:checked { box-shadow: 0 0 0 2px var(--surface, #fff), 0 0 0 4px var(--swatch); }
+.swatch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.form-group.is-disabled .swatch { cursor: not-allowed; }
+
 .fill-pages-group { margin-top: 16px; }
 .fill-pages-help { margin-top: 6px; }
 .toggle-container.is-disabled { opacity: .5; cursor: not-allowed; }

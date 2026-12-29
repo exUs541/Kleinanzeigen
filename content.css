@@ -11,11 +11,14 @@
     --ka-note-yellow: #fef08a;
     --ka-note-border: #facc15;
     --ka-note-text: #854d0e;
+    /* Both can be changed in the popup (applyAppearance in content.js). */
+    --ka-seen-color: #85b014;
+    --ka-fav-color: #e11d48;
 }
 
 /* Seen Indicator */
 .ka-seen-indicator {
-    background: var(--ka-primary);
+    background: var(--ka-seen-color);
     color: white;
     padding: 2px 8px;
     border-radius: 4px;
@@ -24,16 +27,18 @@
     text-transform: uppercase;
     display: inline-block;
     margin-right: 8px;
-    box-shadow: 0 2px 4px rgba(133, 176, 20, 0.3);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
 }
 
-.aditem.ka-seen, article[data-adid].ka-seen {
+html.ka-no-seen-label .ka-seen-indicator { display: none; }
+
+html:not(.ka-no-seen-dim) .aditem.ka-seen, html:not(.ka-no-seen-dim) article[data-adid].ka-seen {
     opacity: 0.7;
     background-color: #f8fafc !important;
     transition: opacity 0.3s ease;
 }
 
-.aditem.ka-seen:hover, article[data-adid].ka-seen:hover {
+html:not(.ka-no-seen-dim) .aditem.ka-seen:hover, html:not(.ka-no-seen-dim) article[data-adid].ka-seen:hover {
     opacity: 1;
 }
 
@@ -544,11 +549,13 @@
 }
 
 /* Favorites, notes and messages on result cards (card-actions.js) */
-article[data-adid].ka-favorite, .aditem.ka-favorite {
+html:not(.ka-no-fav-frame) article[data-adid].ka-favorite, html:not(.ka-no-fav-frame) .aditem.ka-favorite {
     opacity: 1;
-    background-color: #fff1f3 !important;
-    box-shadow: inset 0 0 0 2px #e11d48;
+    background-color: color-mix(in srgb, var(--ka-fav-color) 6%, #fff) !important;
+    box-shadow: inset 0 0 0 2px var(--ka-fav-color);
 }
+
+html.ka-no-fav-badge .ka-favorite-badge { display: none; }
 
 .ka-favorite-badge {
     display: inline-flex;
@@ -557,7 +564,7 @@ article[data-adid].ka-favorite, .aditem.ka-favorite {
     margin-right: 8px;
     padding: 2px 8px;
     border-radius: 4px;
-    background: #e11d48;
+    background: var(--ka-fav-color);
     color: #fff;
     font-size: 11px;
     font-weight: bold;
@@ -589,7 +596,7 @@ article[data-adid].ka-favorite, .aditem.ka-favorite {
 
 .ka-action:hover { background: #f1f5f9; }
 .ka-action:focus-visible { outline: 2px solid #326916; outline-offset: 2px; }
-.ka-action.ka-is-favorite { border-color: #e11d48; background: #ffe4e9; color: #be123c; }
+.ka-action.ka-is-favorite, .ka-detail-btn-favorite.ka-is-favorite { border-color: var(--ka-fav-color); background: color-mix(in srgb, var(--ka-fav-color) 14%, #fff); color: color-mix(in srgb, var(--ka-fav-color) 82%, #000); }
 .ka-action-primary { border-color: #326916; background: #326916; color: #fff; flex-shrink: 0; }
 .ka-action-primary:hover { background: #24500f; }
 
@@ -622,8 +629,6 @@ article[data-ka-watch] .ka-card-actions { margin-bottom: 8px; }
 .ka-panel-hint { color: #64748b; font-size: 11px; }
 .ka-panel-snippets { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
 .ka-panel-snippets .ka-snippet-pill { font-family: inherit; line-height: 1.4; padding: 4px 10px; }
-
-.ka-detail-btn-favorite.ka-is-favorite { border-color: #e11d48; background: #ffe4e9; color: #be123c; }
 
 .ka-draft-fallback {
     position: fixed;

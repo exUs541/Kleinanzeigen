@@ -32,6 +32,13 @@ const DEFAULT_SETTINGS = {
     enablePriceCompare: true,
     enableNotes: true,
     markSeenAds: true,
+    // How seen and favorite listings look (popup, tab "Hilfen").
+    seenLabel: true,
+    seenDim: true,
+    seenColor: '#85b014',
+    favoriteFrame: true,
+    favoriteBadge: true,
+    favoriteColor: '#e11d48',
     enableFavorites: true,
     enableCardMessages: true,
     enableTags: true,
@@ -170,6 +177,16 @@ function renderRatingFilterState() {
     fields.disabled = !on;
 }
 
+// The look of a marker can only be chosen while the marker is switched on.
+function renderLookState() {
+    [['seen-look', 'opt-mark-seen'], ['favorite-look', 'opt-enable-favorites']].forEach(([fieldsId, toggleId]) => {
+        const off = !document.getElementById(toggleId).checked;
+        const fields = document.getElementById(fieldsId);
+        fields.classList.toggle('is-disabled', off);
+        fields.disabled = off;
+    });
+}
+
 // Filling pages only works without infinite scroll (that list has no pages to fill).
 function renderFillPagesState() {
     const scrollOn = document.getElementById('opt-infinite-scroll').checked;
@@ -201,12 +218,19 @@ async function updateUI() {
     document.getElementById('opt-price-compare').checked = currentSettings.enablePriceCompare;
     document.getElementById('opt-enable-notes').checked = currentSettings.enableNotes;
     document.getElementById('opt-mark-seen').checked = currentSettings.markSeenAds;
+    document.querySelectorAll('input[data-look]').forEach(input => {
+        input.checked = Boolean(currentSettings[input.dataset.look]);
+    });
+    document.querySelectorAll('.swatch input').forEach(input => {
+        input.checked = input.value === currentSettings[input.name];
+    });
     document.getElementById('opt-infinite-scroll').checked = currentSettings.enableInfiniteScroll;
     document.getElementById('opt-enable-favorites').checked = currentSettings.enableFavorites;
     document.getElementById('opt-card-messages').checked = currentSettings.enableCardMessages;
     document.getElementById('opt-enable-tags').checked = currentSettings.enableTags;
     document.getElementById('opt-fill-pages').checked = currentSettings.fillPages;
     renderFillPagesState();
+    renderLookState();
 
     // B. Fetch other stored data counts
     const data = await chrome.storage.local.get([
@@ -279,6 +303,20 @@ function bindSettingsControls() {
     bindToggle('opt-price-compare', 'enablePriceCompare');
     bindToggle('opt-enable-notes', 'enableNotes');
     bindToggle('opt-mark-seen', 'markSeenAds');
+    ['opt-mark-seen', 'opt-enable-favorites'].forEach(id =>
+        document.getElementById(id).addEventListener('change', renderLookState));
+    document.querySelectorAll('input[data-look]').forEach(input => {
+        input.onchange = async () => {
+            currentSettings[input.dataset.look] = input.checked;
+            await saveSettings();
+        };
+    });
+    document.querySelectorAll('.swatch input').forEach(input => {
+        input.onchange = async () => {
+            currentSettings[input.name] = input.value;
+            await saveSettings();
+        };
+    });
     bindToggle('opt-enable-favorites', 'enableFavorites');
     bindToggle('opt-card-messages', 'enableCardMessages');
     bindToggle('opt-enable-tags', 'enableTags');
