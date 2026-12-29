@@ -8,7 +8,7 @@ All data saved by this extension is stored **exclusively on the user's local dev
 
 - Extension settings (filters, feature toggles)
 - Lists of hidden ad IDs and blocked seller IDs
-- Personal notes per listing
+- Personal notes per listing, including pictures you add to them
 - Favorites (listing ID, title, link, price and location)
 - A message written in the result list, until the listing page has filled it in
 - Saved ad templates
@@ -21,6 +21,8 @@ The extension accesses `kleinanzeigen.de` solely to enhance the browsing experie
 - **Image Previews**: Loads listing detail pages from kleinanzeigen.de to display all photos on hover
 
 No data is sent to any external server. No analytics, no tracking, no advertising.
+
+A picture or link you put into a note with a web address is loaded from that address when the note is shown.
 
 ## Downloads
 

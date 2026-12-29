@@ -24,13 +24,13 @@
 - **Hide single listings**: a "Ausblenden" button on every photo hides a listing for good. The list of hidden listings can be cleared in the popup.
 - **Keyword filter for titles**: listings whose title contains words such as "defekt" or "Bastler" are hidden automatically. You edit the word list in the popup.
 - **"Gesehen" marker**: listings you already opened are marked in the list (up to 500 are remembered).
-- **Notes**: write your own note directly in the result list or on the listing page; it shows under the listing in the list.
+- **Notes**: write your own note directly in the result list or on the listing page, with Markdown (bold, lists, links, pictures). Paste or drop a picture into the note to keep it with the listing.
 - **Favorites**: mark listings with a heart in the result list or on the listing page. Favorites are highlighted in the list and collected in the popup. They stay in your browser and are not added to Kleinanzeigen's own watch list.
 - **Message sellers from the list**: write a message (with your reply snippets) on a result card; the listing opens with Kleinanzeigen's message window already filled in, and you send it there.
 - **Price comparison**: search the item on Google Shopping, Geizhals, eBay and Amazon with one click.
 - **Download images**: save all photos of a listing into its own folder (`Kleinanzeigen_<listing ID>`) in your Downloads folder.
 - **Block sellers**: block a seller on the listing page; their listings are hidden afterwards. Manage the list in the popup.
-- **Map and templates**: open a listing's location in Google Maps, and save a listing as a template for new ads.
+- **Map and templates**: open a listing's location in Google Maps (click the location in the result list), and save a listing as a template for new ads.
 - **Seller rating**: shows the seller's satisfaction (TOP, OK, Naja) as a small label on every search result and can hide listings with chosen ratings. Switch it on in the popup under "Filter".
 - **Fill pages**: hidden listings are replaced by listings from the next page, so every page shows the same number of results (only without endless scrolling; switch it on in the popup under "Filter").
 - **Reply snippets and CSV export**: insert standard questions into the message field with one click; export the shown search results as CSV (ID, title, link).
@@ -79,6 +79,7 @@ The extension runs straight from this folder, there is no build step.
 | `manifest.json` | extension manifest (Manifest V3) |
 | `background.js` | service worker (image downloads) |
 | `content.js`, `content.css` | everything on kleinanzeigen.de pages |
+| `note-markdown.js` | Markdown and pictures in notes |
 | `card-actions.js` | favorites, notes and message draft |
 | `popup.html`, `popup.js`, `popup.css` | settings popup |
 | `icons/` | extension icons |

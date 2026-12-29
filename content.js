@@ -323,20 +323,13 @@ function handleAdLists() {
             }
         }
 
-        // 6. Map Link
-        let mapLink = null;
+        // 6. Map Link: the location itself opens Google Maps
         if (settings.enableMaps) {
-            const locEl = ad.querySelector('.aditem-main--top--left, .aditem-details');
-            const locText = locEl ? locEl.textContent.trim().replace(/\s+/g, ' ') : '';
-            if (locText) {
-                const cityMatch = locText.match(/(\d{5})\s+(.+)/) || [null, locText];
-                const query = encodeURIComponent(cityMatch[1] ? `${cityMatch[1]} ${cityMatch[2]}` : cityMatch[0]);
-                mapLink = `https://www.google.com/maps/search/?api=1&query=${query}`;
-            }
+            linkLocationToMap(ad);
         }
 
         // 7. Inject Listing Cards Controls
-        injectListingControls(ad, adId, userId, userName, mapLink);
+        injectListingControls(ad, adId, userId, userName);
 
         // 8. Image slideshow on hover
         if (settings.enableImagePreviews) {
@@ -572,7 +565,31 @@ async function fillPage() {
     }
 }
 
-function injectListingControls(ad, adId, userId, userName, mapLink) {
+// Turns the location line of a result card into a link to Google Maps.
+function linkLocationToMap(ad) {
+    const line = ad.querySelector('.aditem-main--top--left') ||
+                 kaCardColumn(ad).firstElementChild?.firstElementChild;
+    // The line holds an icon, the location and possibly badges; only the location is linked.
+    const target = Array.from(line?.querySelectorAll('span') || [])
+        .find(span => !span.classList.contains('ka-rating-chip') && span.textContent.trim()) || line;
+    if (!target || target.querySelector('.ka-map-link')) return;
+
+    const text = target.textContent.trim().replace(/\s+/g, ' ');
+    const place = text.replace(/\([^)]*km[^)]*\)/i, '').trim();
+    if (!/\d{5}/.test(place)) return;
+
+    const link = document.createElement('a');
+    link.className = 'ka-map-link';
+    link.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.title = 'In Google Maps öffnen';
+    link.textContent = text;
+    link.onclick = (e) => e.stopPropagation();
+    target.replaceChildren(link);
+}
+
+function injectListingControls(ad, adId, userId, userName) {
     const mainContent = ad.querySelector('.aditem-main') || ad.children[1] || ad;
     if (!mainContent) return;
 
@@ -603,18 +620,7 @@ function injectListingControls(ad, adId, userId, userName, mapLink) {
         controls.appendChild(blockBtn);
     }
 
-    // Map Button
-    if (mapLink) {
-        const mapBtn = document.createElement('a');
-        mapBtn.className = 'ka-btn ka-btn-map';
-        kaSetIconLabel(mapBtn, 'map', 'Karte', 13);
-        mapBtn.href = mapLink;
-        mapBtn.target = '_blank';
-        mapBtn.onclick = (e) => e.stopPropagation();
-        controls.appendChild(mapBtn);
-    }
-
-    // Without block/map buttons the container would only add an empty gap below every listing.
+    // Without a block button the container would only add an empty gap below every listing.
     if (controls.children.length > 0) {
         mainContent.appendChild(controls);
     }
@@ -1146,24 +1152,14 @@ function injectNotesArea(adId) {
 
     const noteSec = document.createElement('div');
     noteSec.className = 'ka-note-section';
-    noteSec.innerHTML = `
-        <h3>${kaIcon('pencil', 16)}Eigene Notizen</h3>
-        <textarea class="ka-note-textarea" placeholder="Notizen zu diesem Inserat eintragen..."></textarea>
-    `;
-
-    const textarea = noteSec.querySelector('.ka-note-textarea');
-    textarea.value = notes[adId] || '';
-
-    // Auto-save on typing
-    textarea.addEventListener('input', async () => {
-        const text = textarea.value.trim();
-        if (text) {
-            notes[adId] = text;
-        } else {
-            delete notes[adId];
-        }
-        await chrome.storage.local.set({ [STORAGE_KEYS.NOTES]: notes });
-    });
+    noteSec.dataset.kaAdId = adId;
+    const heading = document.createElement('h3');
+    kaSetIconLabel(heading, 'pencil', 'Eigene Notizen', 16);
+    const preview = document.createElement('div');
+    preview.className = 'ka-list-note ka-note-preview';
+    const showPreview = () => kaRenderNote(preview, notes[adId] || '');
+    noteSec.append(heading, ...kaBuildNoteEditor(adId, showPreview), preview);
+    showPreview();
 
     // Outside the re-rendered seller box when possible, so the note field is not wiped.
     const island = parent.closest('astro-island');

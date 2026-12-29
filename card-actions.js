@@ -1,7 +1,7 @@
 /**
  * Kleinanzeigen Plus - Card actions
  * Favorites, notes and the message draft, on result cards and on the listing page.
- * Loaded before content.js and uses its state (settings, favorites, notes, STORAGE_KEYS)
+ * Needs note-markdown.js. Loaded before content.js and uses its state (settings, favorites, notes, STORAGE_KEYS)
  * at call time.
  */
 
@@ -164,22 +164,37 @@ function kaRefreshCard(ad, adId) {
 
     const text = settings.enableNotes ? notes[adId] : '';
     let note = column.querySelector(':scope > .ka-list-note');
-    if (text) {
-        if (!note) {
-            note = document.createElement('div');
-            note.className = 'ka-list-note';
-            note.title = 'Notiz bearbeiten';
-            kaIsolate(note);
-            note.addEventListener('click', () => kaTogglePanel(ad, 'note', () => kaBuildNotePanel(ad, adId)));
-            column.insertBefore(note, bar || null);
-        }
-        // Notes are user input: always insert them as text, never as HTML.
-        const label = document.createElement('strong');
-        label.textContent = 'Meine Notiz:';
-        note.replaceChildren(label, ' ', document.createTextNode(text));
-    } else {
+    if (!text) {
         note?.remove();
+        return;
     }
+    if (!note) {
+        note = document.createElement('div');
+        note.className = 'ka-list-note';
+        note.title = 'Notiz bearbeiten';
+        kaIsolate(note);
+        note.addEventListener('click', e => {
+            // Links and pictures inside the note do their own thing.
+            if (e.target.closest('a, img')) return;
+            const open = column.querySelector(':scope > .ka-card-panel')?.dataset.type === 'note';
+            if (!open) kaTogglePanel(ad, 'note', () => kaBuildNotePanel(ad, adId));
+        });
+        column.insertBefore(note, bar || null);
+    }
+    kaRenderNote(note, text);
+}
+
+// Rebuilt only when the text changed, so pictures do not flicker.
+function kaRenderNote(container, text) {
+    if (container.dataset.kaText === text) return;
+    container.dataset.kaText = text;
+    const label = document.createElement('strong');
+    label.className = 'ka-note-label';
+    label.textContent = 'Meine Notiz';
+    const body = document.createElement('div');
+    body.className = 'ka-md';
+    body.append(kaRenderMarkdown(text));
+    container.replaceChildren(label, body);
 }
 
 function kaRefreshAll() {
@@ -189,6 +204,12 @@ function kaRefreshAll() {
     });
     document.querySelectorAll('.ka-detail-btn-favorite').forEach(btn =>
         kaRenderFavoriteButton(btn, Boolean(favorites[btn.dataset.kaAdId]), 20));
+    document.querySelectorAll('.ka-note-section').forEach(section => {
+        const adId = section.dataset.kaAdId;
+        const textarea = section.querySelector('textarea');
+        if (textarea !== document.activeElement) textarea.value = notes[adId] || '';
+        kaRenderNote(section.querySelector('.ka-note-preview'), notes[adId] || '');
+    });
 }
 
 // One panel per card: the same button closes it again, the other one replaces it.
@@ -197,7 +218,6 @@ function kaTogglePanel(ad, type, build) {
     const open = column.querySelector(':scope > .ka-card-panel');
     const closeOnly = open?.dataset.type === type;
     open?.remove();
-    ad.classList.remove('ka-editing-note');
     if (closeOnly) return;
 
     const panel = build();
@@ -207,34 +227,89 @@ function kaTogglePanel(ad, type, build) {
     panel.addEventListener('keydown', e => {
         if (e.key === 'Escape') kaTogglePanel(ad, type, build);
     });
-    ad.classList.toggle('ka-editing-note', type === 'note');
     column.appendChild(panel);
     panel.querySelector('textarea').focus();
 }
 
 function kaBuildNotePanel(ad, adId) {
     const panel = document.createElement('div');
+    const done = kaButton('ka-action', 'check', 'Fertig',
+        () => kaTogglePanel(ad, 'note', () => kaBuildNotePanel(ad, adId)));
+    panel.append(...kaBuildNoteEditor(adId, () => kaRefreshCard(ad, adId), done));
+    return panel;
+}
 
+// Text field plus "add picture" for a note. Saves while typing; pictures can also be pasted
+// or dropped into the field. Returns the elements to place.
+function kaBuildNoteEditor(adId, onSaved, extraButton = null) {
     const textarea = document.createElement('textarea');
     textarea.className = 'ka-note-textarea';
-    textarea.placeholder = 'Notizen zu diesem Inserat eintragen...';
-    textarea.setAttribute('aria-label', 'Notiz zu diesem Inserat');
+    textarea.placeholder = 'Notiz zu diesem Inserat... **fett**, - Liste, [Link](https://...), Bilder einfügen';
+    textarea.setAttribute('aria-label', 'Notiz zu diesem Inserat (Markdown)');
     textarea.value = notes[adId] || '';
-    textarea.addEventListener('input', async () => {
-        notes = await kaUpdateEntry(STORAGE_KEYS.NOTES, adId, textarea.value.trim());
-        kaRefreshCard(ad, adId);
+
+    const hint = document.createElement('span');
+    hint.className = 'ka-panel-hint';
+    hint.setAttribute('role', 'status');
+    hint.textContent = 'Markdown. Wird automatisch gespeichert.';
+
+    const save = async () => {
+        try {
+            notes = await kaUpdateEntry(STORAGE_KEYS.NOTES, adId, textarea.value.trim());
+            onSaved();
+        } catch (e) {
+            hint.textContent = 'Nicht gespeichert: Der Speicher der Erweiterung ist voll.';
+        }
+    };
+    textarea.addEventListener('input', save);
+
+    const addImages = async files => {
+        for (const file of files) {
+            try {
+                const id = await kaStoreNoteImage(file);
+                kaInsertAtCursor(textarea, `![Bild](ka-img:${id})`);
+                await save();
+            } catch (e) {
+                hint.textContent = 'Das Bild konnte nicht gespeichert werden.';
+            }
+        }
+    };
+    const imagesOf = data => Array.from(data?.files || []).filter(file => file.type.startsWith('image/'));
+    const takeImages = (event, data) => {
+        const files = imagesOf(data);
+        if (files.length === 0) return;
+        event.preventDefault();
+        addImages(files);
+    };
+    textarea.addEventListener('paste', e => takeImages(e, e.clipboardData));
+    textarea.addEventListener('drop', e => takeImages(e, e.dataTransfer));
+
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = 'image/*';
+    picker.multiple = true;
+    picker.hidden = true;
+    picker.addEventListener('change', () => {
+        addImages(imagesOf(picker));
+        picker.value = '';
     });
+
+    const buttons = document.createElement('span');
+    buttons.className = 'ka-panel-buttons';
+    buttons.append(kaButton('ka-action', 'image', 'Bild', () => picker.click()), picker);
+    if (extraButton) buttons.append(extraButton);
 
     const row = document.createElement('div');
     row.className = 'ka-panel-row';
-    const hint = document.createElement('span');
-    hint.className = 'ka-panel-hint';
-    hint.textContent = 'Wird automatisch gespeichert.';
-    row.append(hint, kaButton('ka-action', 'check', 'Fertig',
-        () => kaTogglePanel(ad, 'note', () => kaBuildNotePanel(ad, adId))));
+    row.append(hint, buttons);
+    return [textarea, row];
+}
 
-    panel.append(textarea, row);
-    return panel;
+function kaInsertAtCursor(textarea, text) {
+    const { selectionStart: start, selectionEnd: end, value } = textarea;
+    const before = value.slice(0, start);
+    const insert = (before && !before.endsWith('\n') ? '\n' : '') + text + '\n';
+    textarea.setRangeText(insert, start, end, 'end');
 }
 
 /* ---------- Message to the seller ---------- */
@@ -374,3 +449,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (noteChange) notes = noteChange.newValue || {};
     if (favoriteChange || noteChange) kaRefreshAll();
 });
+
+// Pictures of deleted notes are removed once per page view.
+kaCleanupNoteImages().catch(e => console.debug('KA Plus: picture cleanup', e));

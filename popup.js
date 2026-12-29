@@ -431,10 +431,11 @@ function renderFavoritesList(favorites, notes) {
             <div class="favorite-text">
                 <a class="list-item-title hidden-ad-link" href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(title)}">${escapeHtml(title)}</a>
                 ${details ? `<div class="template-details">${escapeHtml(details)}</div>` : ''}
-                ${notes[id] ? `<div class="favorite-note">${escapeHtml(notes[id])}</div>` : ''}
+                ${notes[id] ? '<div class="favorite-note ka-md"></div>' : ''}
             </div>
             <button class="btn-icon remove-favorite-btn" data-id="${escapeHtml(id)}" title="Favorit entfernen" aria-label="Favorit entfernen">${ICON_TRASH}</button>
         `;
+        item.querySelector('.favorite-note')?.append(kaRenderMarkdown(notes[id]));
         list.appendChild(item);
     });
 
