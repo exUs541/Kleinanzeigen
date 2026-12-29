@@ -34,7 +34,9 @@ global.chrome = {
 global.window = {
     location: {
         pathname: '/s-zu-verschenken-tauschen/90513/seite:5/c272l5659r10',
-        origin: 'https://www.kleinanzeigen.de'
+        origin: 'https://www.kleinanzeigen.de',
+        search: '',
+        replace: path => console.log(`Redirect to: ${path}`)
     },
     addEventListener: (event, cb) => {
         console.log(`Event listener added for: ${event}`);
@@ -78,6 +80,9 @@ global.document = {
     querySelector: (selector) => null,
     addEventListener: () => {}
 };
+
+// Lives in watchlist.js, which this test does not load.
+global.kaSyncWatchlist = () => {};
 
 global.MutationObserver = function(cb) {
     this.observe = () => {

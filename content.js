@@ -11,7 +11,7 @@ const STORAGE_KEYS = {
     TEMPLATES: 'ka_templates',
     NOTES: 'ka_notes',
     HIDDEN_META: 'ka_hidden_meta',
-    FAVORITES: 'ka_favorites',
+    WATCHLIST: 'ka_watchlist',
     CONTACT_DRAFT: 'ka_contact_draft',
     TAGS: 'ka_tags',
     AD_TAGS: 'ka_ad_tags',
@@ -95,7 +95,7 @@ async function init() {
             STORAGE_KEYS.SEEN_ADS,
             STORAGE_KEYS.TEMPLATES,
             STORAGE_KEYS.NOTES,
-            STORAGE_KEYS.FAVORITES,
+            STORAGE_KEYS.WATCHLIST,
             STORAGE_KEYS.TAGS,
             STORAGE_KEYS.AD_TAGS,
             STORAGE_KEYS.SEARCHES,
@@ -116,16 +116,18 @@ async function init() {
         seenAds = data[STORAGE_KEYS.SEEN_ADS] || [];
         templates = data[STORAGE_KEYS.TEMPLATES] || [];
         notes = data[STORAGE_KEYS.NOTES] || {};
-        favorites = data[STORAGE_KEYS.FAVORITES] || {};
+        favorites = data[STORAGE_KEYS.WATCHLIST] || {};
         tagNames = data[STORAGE_KEYS.TAGS] || [];
         adTags = data[STORAGE_KEYS.AD_TAGS] || {};
         savedSearches = data[STORAGE_KEYS.SEARCHES] || {};
         
         console.log("KA Plus: Settings loaded successfully:", settings);
         
+        if (redirectToFirstPage()) return;
         applyAppearance(settings);
         isInitialized = true;
         processPage();
+        refreshWatchlist();
     } catch (e) {
         console.error("KA Plus: Error during initialization:", e);
     }
@@ -136,13 +138,22 @@ const LIVE_SETTINGS = ['markSeenAds', 'seenLabel', 'seenDim', 'seenColor',
     'enableFavorites', 'favoriteFrame', 'favoriteBadge', 'favoriteColor'];
 
 function applyLiveSettings(next) {
+    const watchlistSwitchedOn = next.enableFavorites && !settings.enableFavorites;
     LIVE_SETTINGS.forEach(key => { settings[key] = next[key]; });
+    if (watchlistSwitchedOn) refreshWatchlist();
     applyAppearance(settings);
     document.querySelectorAll('article[data-ka-processed]:not([data-ka-watch])').forEach(ad => {
         const adId = getAdId(ad);
         if (adId) refreshSeenMarker(ad, adId);
     });
     kaRefreshAll();
+}
+
+// Reads Kleinanzeigen's watch list on the pages whose listings carry its mark, and on the list
+// itself so the popup stays current.
+function refreshWatchlist() {
+    const listed = isSearchResultsPage() || window.location.pathname.startsWith('/m-merkliste');
+    if (settings.enableFavorites && listed) kaSyncWatchlist();
 }
 
 // Puts the "Gesehen" marker on a card or takes it off again. Safe to call repeatedly.
@@ -284,6 +295,7 @@ function handleAdLists() {
         if (container) {
             infiniteScrollInitialized = true;
             setupInfiniteScroll();
+            restoreListPosition();
         }
     }
 
@@ -512,11 +524,14 @@ function getCurrentPageNumber() {
     return match ? Number(match[1]) : 1;
 }
 
-function getPulledKey() {
-    const path = window.location.pathname
+function getFirstPagePath() {
+    return window.location.pathname
         .replace(/\/s-seite:\d+\//, '/s-')
         .replace(/\/seite:\d+(?=\/|$)/, '');
-    return PULLED_KEY_PREFIX + path + window.location.search;
+}
+
+function getPulledKey() {
+    return PULLED_KEY_PREFIX + getFirstPagePath() + window.location.search;
 }
 
 function getPulledMap() {
@@ -1179,9 +1194,6 @@ function injectDetailActions(adId, mapLink) {
         downloadBtn.dataset.kaIcon = 'download';
         downloadBtn.onclick = () => triggerImageDownloads(adId, downloadBtn);
         grid.appendChild(downloadBtn);
-        const favoriteBtn = kaBuildDetailFavoriteButton(adId);
-        favoriteBtn.hidden = !settings.enableFavorites;
-        grid.prepend(favoriteBtn);
 
         if (mapLink) grid.appendChild(buildMapButton(mapLink));
 
@@ -1841,7 +1853,7 @@ const MAX_CONSECUTIVE_AUTO_LOADS = 5;
 let infiniteScrollRetryAfter = 0; // timestamp: no new fetch before this time after a failure
 
 function checkScrollTrigger(isAutoTrigger = false) {
-    if (infiniteScrollLoading || infiniteScrollFinished || !settings.enableInfiniteScroll || !nextPageUrl) {
+    if (restoringPosition || infiniteScrollLoading || infiniteScrollFinished || !settings.enableInfiniteScroll || !nextPageUrl) {
         return;
     }
     if (Date.now() < infiniteScrollRetryAfter) return;
@@ -1953,6 +1965,8 @@ function setupInfiniteScroll() {
     }
 
     initScrollListener();
+    // The page links are of no use while the list grows by itself.
+    document.documentElement.classList.add('ka-endless');
 
     // Trigger initial check in case the page is already too short
     setTimeout(() => {
@@ -2055,10 +2069,8 @@ async function loadNextPage() {
         });
         console.log(`KA Plus: Appending ${itemsToAppend.length} items (${newAdItems.size} new ads).`);
         itemsToAppend.forEach(item => parentContainer.appendChild(item));
-
-        try {
-            window.history.replaceState({}, '', currentUrlToFetch);
-        } catch (e) {}
+        // The address stays on page 1: "back" from a listing has to show the whole list again.
+        loadedExtraPages++;
 
         // Process the newly added listings
         handleAdLists();
@@ -2122,6 +2134,97 @@ async function loadNextPage() {
         infiniteScrollLoading = false;
     }
 }
+
+/**
+ * ==========================================
+ * BACK TO THE SAME PLACE IN AN ENDLESS LIST
+ * ==========================================
+ */
+const LIST_POSITION_PREFIX = 'ka_position:';
+let loadedExtraPages = 0;
+let restoringPosition = false;
+
+// With endless scrolling the list starts at page 1 and grows. A page number in the address (an
+// older history entry, a bookmark) would show only the rest of the results.
+function redirectToFirstPage() {
+    if (!settings.enableInfiniteScroll || !isSearchResultsPage() || getCurrentPageNumber() === 1) return false;
+    window.location.replace(getFirstPagePath() + window.location.search);
+    return true;
+}
+
+function listPositionKey() {
+    return LIST_POSITION_PREFIX + window.location.pathname + window.location.search;
+}
+
+function findListing(adId) {
+    return document.querySelector(`article[data-adid="${adId}"]`);
+}
+
+// Remembers the listing at the top of the window and how far the list had grown.
+function saveListPosition() {
+    if (!isInitialized || restoringPosition || !settings.enableInfiniteScroll || !isSearchResultsPage()) return;
+    const card = Array.from(document.querySelectorAll('article[data-adid]'))
+        .find(ad => ad.offsetParent && ad.getBoundingClientRect().bottom > 0);
+    if (!card) return;
+    try {
+        sessionStorage.setItem(listPositionKey(), JSON.stringify({
+            pages: loadedExtraPages,
+            adId: card.dataset.adid,
+            top: Math.round(card.getBoundingClientRect().top)
+        }));
+        // The browser would scroll before the further pages are there again.
+        window.history.scrollRestoration = 'manual';
+    } catch (e) {
+        logFailureOnce('List position could not be saved', e);
+    }
+}
+
+// The position saved for this list, if the page was reached with "back" or reloaded.
+function readListPosition() {
+    const navigation = performance.getEntriesByType('navigation')[0]?.type;
+    if (navigation !== 'back_forward' && navigation !== 'reload') return null;
+    try {
+        return JSON.parse(sessionStorage.getItem(listPositionKey()));
+    } catch (e) {
+        logFailureOnce('List position could not be read', e);
+        return null;
+    }
+}
+
+function restoreListPosition() {
+    const saved = readListPosition();
+    if (!saved) return;
+    // Set at once: the scroll check must not start its own page load in between.
+    restoringPosition = true;
+    setTimeout(() => loadUpTo(saved), 0); // once the cards on this page are processed
+}
+
+// Loads pages until the remembered listing is there again and scrolls to it.
+async function loadUpTo(saved) {
+    // Someone who starts scrolling while the pages load is not pulled away.
+    let userMoved = false;
+    const events = ['wheel', 'touchstart', 'keydown', 'mousedown'];
+    const noteMove = () => { userMoved = true; };
+    events.forEach(type => window.addEventListener(type, noteMove, { passive: true }));
+
+    try {
+        while (!userMoved && !findListing(saved.adId) && loadedExtraPages < saved.pages && nextPageUrl) {
+            const before = loadedExtraPages;
+            await loadNextPage();
+            if (loadedExtraPages === before) break;
+        }
+        const card = findListing(saved.adId);
+        if (card && !userMoved) {
+            window.scrollTo(0, window.scrollY + card.getBoundingClientRect().top - saved.top);
+        }
+    } finally {
+        restoringPosition = false;
+        events.forEach(type => window.removeEventListener(type, noteMove));
+    }
+    checkScrollTrigger(true);
+}
+
+window.addEventListener('pagehide', saveListPosition);
 
 // End of the results: no further loads, neither by scrolling nor by the auto-load check.
 function finishInfiniteScroll(spinner) {
@@ -2201,6 +2304,9 @@ function showSwitchBanner(isOn) {
     bar.append(text, reload, close);
     (document.body || document.documentElement).appendChild(bar);
 }
+
+// A page restored by "back" without reloading may hold an old copy of the watch list.
+window.addEventListener('pageshow', e => { if (e.persisted && isInitialized) refreshWatchlist(); });
 
 chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && isInitialized && changes[STORAGE_KEYS.SETTINGS]) {

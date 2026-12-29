@@ -548,7 +548,7 @@ html:not(.ka-no-seen-dim) .aditem.ka-seen:hover, html:not(.ka-no-seen-dim) artic
     .ka-confirm { animation: none; }
 }
 
-/* Favorites, notes and messages on result cards (card-actions.js) */
+/* Watch list, notes and messages on result cards (card-actions.js) */
 html:not(.ka-no-fav-frame) article[data-adid].ka-favorite, html:not(.ka-no-fav-frame) .aditem.ka-favorite {
     opacity: 1;
     background-color: color-mix(in srgb, var(--ka-fav-color) 6%, #fff) !important;
@@ -556,6 +556,8 @@ html:not(.ka-no-fav-frame) article[data-adid].ka-favorite, html:not(.ka-no-fav-f
 }
 
 html.ka-no-fav-badge .ka-favorite-badge { display: none; }
+html.ka-endless #srchrslt-pagination { display: none; }
+
 .ka-action[hidden], .ka-card-actions[hidden], .ka-detail-btn[hidden] { display: none; }
 
 .ka-favorite-badge {
@@ -597,7 +599,7 @@ html.ka-no-fav-badge .ka-favorite-badge { display: none; }
 
 .ka-action:hover { background: #f1f5f9; }
 .ka-action:focus-visible { outline: 2px solid #326916; outline-offset: 2px; }
-.ka-action.ka-is-favorite, .ka-detail-btn-favorite.ka-is-favorite { border-color: var(--ka-fav-color); background: color-mix(in srgb, var(--ka-fav-color) 14%, #fff); color: color-mix(in srgb, var(--ka-fav-color) 82%, #000); }
+.ka-action.ka-is-favorite { border-color: var(--ka-fav-color); background: color-mix(in srgb, var(--ka-fav-color) 14%, #fff); color: color-mix(in srgb, var(--ka-fav-color) 82%, #000); }
 .ka-action-primary { border-color: #326916; background: #326916; color: #fff; flex-shrink: 0; }
 .ka-action-primary:hover { background: #24500f; }
 

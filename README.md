@@ -25,7 +25,7 @@
 - **Keyword filter for titles**: listings whose title contains words such as "defekt" or "Bastler" are hidden automatically. You edit the word list in the popup.
 - **"Gesehen" marker**: listings you already opened are marked in the list (up to 500 are remembered). Can be switched off, and you choose how seen and favorite listings look (label, greying out, frame, colour).
 - **Notes**: write your own note directly in the result list or on the listing page. A toolbar formats text (bold, lists, checklists, tables, links); paste or drop a picture to keep it with the listing. Notes are stored as Markdown. They also show on your Kleinanzeigen watch list.
-- **Favorites**: mark listings with a heart in the result list or on the listing page. Favorites are highlighted in the list and collected in the popup. They stay in your browser and are not added to Kleinanzeigen's own watch list.
+- **Watch list in the results**: the heart on a result card puts the listing on Kleinanzeigen's own watch list ("Merkliste") or takes it off. Listings on that list are highlighted in the results and shown in the popup.
 - **Tags and saved searches**: tag listings and searches (e.g. for your flat or for friends). The popup's "Sammlung" tab lists them and filters by tag.
 - **Message sellers from the list**: write a message (with your reply snippets) on a result card; the listing opens with Kleinanzeigen's message window already filled in, and you send it there.
 - **Price comparison**: search the item on Google Shopping, Geizhals, eBay and Amazon with one click.
@@ -54,7 +54,7 @@
 
 ## Permissions and privacy
 
-All data (settings, favorites, notes, blocked sellers, hidden listings, templates) stays in your browser. The extension sends nothing to a server of the developer; to load further result pages it only requests kleinanzeigen.de itself. Price comparison and the map open the respective site in a new tab when you click. Read the [privacy policy](PRIVACY.md).
+All data (settings, favorites, notes, blocked sellers, hidden listings, templates) stays in your browser. The extension sends nothing to a server of the developer; it only requests kleinanzeigen.de itself, to load further result pages and to read or change your watch list. Price comparison and the map open the respective site in a new tab when you click. Read the [privacy policy](PRIVACY.md).
 
 | Permission | Why it is needed |
 |---|---|
@@ -84,7 +84,8 @@ The extension runs straight from this folder, there is no build step.
 | `note-markdown.js` | Markdown and pictures in notes |
 | `note-editor.js` | the note editor |
 | `tags.js` | tags and saved searches |
-| `card-actions.js` | favorites, notes and message draft |
+| `card-actions.js` | buttons on result cards, notes and message draft |
+| `watchlist.js` | Kleinanzeigen's watch list |
 | `popup.html`, `popup.js`, `popup.css` | settings popup |
 | `icons/` | extension icons |
 | `tests/` | `node tests/test_js.js` runs `content.js` against a mocked browser |

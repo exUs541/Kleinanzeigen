@@ -11,7 +11,7 @@ const STORAGE_KEYS = {
     TEMPLATES: 'ka_templates',
     NEW_FEATURES_SEEN: 'ka_new_features_seen',
     HIDDEN_META: 'ka_hidden_meta',
-    FAVORITES: 'ka_favorites',
+    WATCHLIST: 'ka_watchlist',
     NOTES: 'ka_notes',
     TAGS: 'ka_tags',
     AD_TAGS: 'ka_ad_tags',
@@ -198,10 +198,10 @@ function renderLookState() {
     favorite.style.setProperty('--preview-color', look.favoriteColor);
     favorite.classList.toggle('is-framed', favoriteOn && look.favoriteFrame);
     const badge = favorite.querySelector('.preview-badge');
-    kaSetIconLabel(badge, 'heart', 'Favorit', 10);
+    kaSetIconLabel(badge, 'heart', 'Gemerkt', 10);
     badge.hidden = !(favoriteOn && look.favoriteBadge);
     const heart = favorite.querySelector('.preview-heart');
-    kaSetIconLabel(heart, 'heart', 'Favorit', 11);
+    kaSetIconLabel(heart, 'heart', 'Gemerkt', 11);
     heart.hidden = !favoriteOn;
 }
 
@@ -257,7 +257,7 @@ async function updateUI() {
         STORAGE_KEYS.SEEN_ADS,
         STORAGE_KEYS.TEMPLATES,
         STORAGE_KEYS.HIDDEN_META,
-        STORAGE_KEYS.FAVORITES,
+        STORAGE_KEYS.WATCHLIST,
         STORAGE_KEYS.NOTES,
         STORAGE_KEYS.TAGS,
         STORAGE_KEYS.AD_TAGS,
@@ -479,7 +479,7 @@ function renderHiddenList(hiddenIds, meta) {
     });
 }
 
-// Collection: saved searches and listings (favorites and tagged ones), filtered by tag.
+// Collection: saved searches and listings (watch list and tagged ones), filtered by tag.
 let collectionTag = null;
 
 // Only links to kleinanzeigen.de are offered.
@@ -489,7 +489,7 @@ function siteUrl(path) {
 }
 
 function renderCollection(data) {
-    const favorites = data[STORAGE_KEYS.FAVORITES] || {};
+    const favorites = data[STORAGE_KEYS.WATCHLIST] || {};
     const adTags = data[STORAGE_KEYS.AD_TAGS] || {};
     const notes = data[STORAGE_KEYS.NOTES] || {};
     const searches = data[STORAGE_KEYS.SEARCHES] || {};
@@ -523,11 +523,9 @@ function renderCollection(data) {
             details: [info.price, info.location].filter(Boolean).join(' · '),
             tags: info.tags,
             note: notes[id],
-            removeLabel: 'Aus der Sammlung entfernen',
-            remove: async () => {
-                await removeEntry(STORAGE_KEYS.FAVORITES, id);
-                await removeEntry(STORAGE_KEYS.AD_TAGS, id);
-            }
+            // Watch list entries are removed on Kleinanzeigen; only the tags live here.
+            removeLabel: info.tags ? 'Tags entfernen' : '',
+            remove: () => removeEntry(STORAGE_KEYS.AD_TAGS, id)
         }));
 }
 
@@ -596,7 +594,7 @@ function renderCollectionList(listId, emptyText, entries, describe) {
                 <a class="list-item-title hidden-ad-link" href="${escapeHtml(entry.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(entry.title)}">${entry.favorite ? kaIcon('heart', 12, 'favorite-mark') : ''}${escapeHtml(entry.title)}</a>
                 ${entry.details ? `<div class="template-details">${escapeHtml(entry.details)}</div>` : ''}
             </div>
-            <button class="btn-icon remove-entry-btn" title="${escapeHtml(entry.removeLabel)}" aria-label="${escapeHtml(entry.removeLabel)}">${ICON_TRASH}</button>
+            ${entry.removeLabel ? `<button class="btn-icon remove-entry-btn" title="${escapeHtml(entry.removeLabel)}" aria-label="${escapeHtml(entry.removeLabel)}">${ICON_TRASH}</button>` : ''}
         `;
         const text = item.querySelector('.favorite-text');
         if (entry.tags?.length) {
@@ -612,7 +610,7 @@ function renderCollectionList(listId, emptyText, entries, describe) {
             text.append(note);
         }
         const removeBtn = item.querySelector('.remove-entry-btn');
-        removeBtn.onclick = () => kaArmConfirm(removeBtn, {
+        if (removeBtn) removeBtn.onclick = () => kaArmConfirm(removeBtn, {
             label: entry.removeLabel,
             onConfirm: async () => {
                 await entry.remove();

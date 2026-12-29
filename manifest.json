@@ -29,6 +29,7 @@
         "note-markdown.js",
         "note-editor.js",
         "tags.js",
+        "watchlist.js",
         "card-actions.js",
         "content.js"
       ],

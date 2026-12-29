@@ -1,7 +1,7 @@
 /**
  * Kleinanzeigen Plus - Card actions
- * Favorites, notes and the message draft, on result cards and on the listing page.
- * Needs note-markdown.js, note-editor.js and tags.js. Loaded before content.js and uses its state (settings, favorites, notes, STORAGE_KEYS)
+ * Watch list, note, tag and message buttons on result cards, and the message draft.
+ * Needs note-markdown.js, note-editor.js, tags.js and watchlist.js. Loaded before content.js and uses its state (settings, favorites, notes, STORAGE_KEYS)
  * at call time.
  */
 
@@ -39,31 +39,25 @@ async function kaUpdateEntry(key, adId, value) {
     return map;
 }
 
-/* ---------- Favorites ---------- */
-
-async function kaToggleFavorite(adId, readInfo) {
-    const entry = favorites[adId] ? null : { ...readInfo(), addedAt: Date.now() };
-    favorites = await kaUpdateEntry(STORAGE_KEYS.FAVORITES, adId, entry);
-    kaRefreshAll();
-}
+/* ---------- Watch list button ---------- */
 
 function kaRenderFavoriteButton(btn, isFavorite, size) {
     if (btn.dataset.kaFavorite === String(isFavorite)) return;
     btn.dataset.kaFavorite = String(isFavorite);
     btn.classList.toggle('ka-is-favorite', isFavorite);
     btn.setAttribute('aria-pressed', String(isFavorite));
-    btn.title = isFavorite ? 'Aus den Favoriten entfernen' : 'Als Favorit merken';
-    kaSetIconLabel(btn, 'heart', isFavorite ? 'Favorit' : 'Favorisieren', size);
+    btn.title = isFavorite ? 'Von der Merkliste entfernen' : 'Auf die Merkliste von Kleinanzeigen setzen';
+    kaSetIconLabel(btn, 'heart', isFavorite ? 'Gemerkt' : 'Merken', size);
 }
 
-function kaBuildDetailFavoriteButton(adId) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'ka-detail-btn ka-detail-btn-favorite';
-    btn.dataset.kaAdId = adId;
-    btn.addEventListener('click', () => kaToggleFavorite(adId, kaReadDetailInfo));
-    kaRenderFavoriteButton(btn, Boolean(favorites[adId]), 20);
-    return btn;
+async function kaClickFavorite(btn, adId, readInfo) {
+    btn.disabled = true;
+    const done = await kaToggleWatchlist(adId, readInfo);
+    btn.disabled = false;
+    if (done) return;
+    delete btn.dataset.kaFavorite; // so the next refresh restores the label
+    kaSetIconLabel(btn, 'alertCircle', 'Nicht geklappt', 14);
+    setTimeout(() => kaRenderFavoriteButton(btn, Boolean(favorites[adId]), 14), 2500);
 }
 
 function kaReadCardInfo(ad) {
@@ -120,13 +114,13 @@ function kaRenderCardActions(ad, adId) {
     bar.className = 'ka-card-actions';
     kaIsolate(bar);
 
-    // Always built; kaRefreshCard hides it while favorites are switched off.
+    // Always built; kaRefreshCard hides it while the watch list marking is switched off.
     const favoriteBtn = document.createElement('button');
     favoriteBtn.type = 'button';
     favoriteBtn.className = 'ka-action ka-action-favorite';
     favoriteBtn.addEventListener('click', e => {
         e.preventDefault();
-        kaToggleFavorite(adId, () => kaReadCardInfo(ad));
+        kaClickFavorite(favoriteBtn, adId, () => kaReadCardInfo(ad));
     });
     bar.appendChild(favoriteBtn);
     if (settings.enableNotes) {
@@ -146,12 +140,13 @@ function kaRenderCardActions(ad, adId) {
     kaRefreshCard(ad, adId);
 }
 
-// Applies the stored favorite and note to a card. Safe to call repeatedly.
+// Applies the watch list mark and the stored note to a card. Safe to call repeatedly.
 function kaRefreshCard(ad, adId) {
     const column = kaCardColumn(ad);
     const bar = column.querySelector(':scope > .ka-card-actions');
 
-    const isFavorite = settings.enableFavorites && Boolean(favorites[adId]);
+    // Not on the watch list page itself, where every card would carry the mark.
+    const isFavorite = settings.enableFavorites && !ad.dataset.kaWatch && Boolean(favorites[adId]);
     ad.classList.toggle('ka-favorite', isFavorite);
     const favoriteBtn = bar?.querySelector('.ka-action-favorite');
     if (favoriteBtn) {
@@ -165,7 +160,7 @@ function kaRefreshCard(ad, adId) {
     if (isFavorite && heading && !badge) {
         badge = document.createElement('span');
         badge.className = 'ka-favorite-badge';
-        kaSetIconLabel(badge, 'heart', 'Favorit', 11);
+        kaSetIconLabel(badge, 'heart', 'Gemerkt', 11);
         heading.prepend(badge);
     } else if (!isFavorite) {
         badge?.remove();
@@ -232,10 +227,6 @@ function kaRefreshAll() {
     document.querySelectorAll('article[data-ka-processed]').forEach(ad => {
         const adId = getAdId(ad);
         if (adId) kaRefreshCard(ad, adId);
-    });
-    document.querySelectorAll('.ka-detail-btn-favorite').forEach(btn => {
-        btn.hidden = !settings.enableFavorites;
-        kaRenderFavoriteButton(btn, Boolean(favorites[btn.dataset.kaAdId]), 20);
     });
     document.querySelectorAll('.ka-note-section').forEach(section => {
         const { kaEditor, dataset } = section;
@@ -421,10 +412,10 @@ function kaShowDraftFallback(text) {
     document.body.appendChild(bar);
 }
 
-// Favorites and notes changed in another tab or in the popup show up without a reload.
+// Watch list, notes and tags changed in another tab or in the popup show up without a reload.
 chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !isInitialized) return;
-    const favoriteChange = changes[STORAGE_KEYS.FAVORITES];
+    const favoriteChange = changes[STORAGE_KEYS.WATCHLIST];
     const noteChange = changes[STORAGE_KEYS.NOTES];
     const tagChange = changes[STORAGE_KEYS.AD_TAGS];
     if (favoriteChange) favorites = favoriteChange.newValue || {};
