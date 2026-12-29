@@ -10,7 +10,12 @@ const STORAGE_KEYS = {
     SEEN_ADS: 'ka_seen_ads',
     TEMPLATES: 'ka_templates',
     NOTES: 'ka_notes',
-    HIDDEN_META: 'ka_hidden_meta'
+    HIDDEN_META: 'ka_hidden_meta',
+    WATCHLIST: 'ka_watchlist',
+    CONTACT_DRAFT: 'ka_contact_draft',
+    TAGS: 'ka_tags',
+    AD_TAGS: 'ka_ad_tags',
+    SEARCHES: 'ka_searches'
 };
 
 const DEFAULT_SETTINGS = {
@@ -23,6 +28,17 @@ const DEFAULT_SETTINGS = {
     enableMaps: true,
     enablePriceCompare: true,
     enableNotes: true,
+    markSeenAds: true,
+    // How seen and favorite listings look (popup, tab "Hilfen").
+    seenLabel: true,
+    seenDim: true,
+    seenColor: '#85b014',
+    favoriteFrame: true,
+    favoriteBadge: true,
+    favoriteColor: '#e11d48',
+    enableFavorites: true,
+    enableCardMessages: true,
+    enableTags: true,
     enableInfiniteScroll: true,
     hideNearbyResults: false,
     showSellerRating: false,
@@ -43,6 +59,10 @@ let hiddenAds = [];
 let seenAds = [];
 let templates = [];
 let notes = {};
+let favorites = {};
+let tagNames = [];
+let adTags = {};
+let savedSearches = {};
 
 // One request per ad detail page, shared by the hover slideshow and the seller rating queue.
 // Detail pages are large (~1.7 MB), so each one is fetched at most once per page view.
@@ -75,6 +95,10 @@ async function init() {
             STORAGE_KEYS.SEEN_ADS,
             STORAGE_KEYS.TEMPLATES,
             STORAGE_KEYS.NOTES,
+            STORAGE_KEYS.WATCHLIST,
+            STORAGE_KEYS.TAGS,
+            STORAGE_KEYS.AD_TAGS,
+            STORAGE_KEYS.SEARCHES,
             'extensionEnabled'
         ]);
         
@@ -92,14 +116,71 @@ async function init() {
         seenAds = data[STORAGE_KEYS.SEEN_ADS] || [];
         templates = data[STORAGE_KEYS.TEMPLATES] || [];
         notes = data[STORAGE_KEYS.NOTES] || {};
+        favorites = data[STORAGE_KEYS.WATCHLIST] || {};
+        tagNames = data[STORAGE_KEYS.TAGS] || [];
+        adTags = data[STORAGE_KEYS.AD_TAGS] || {};
+        savedSearches = data[STORAGE_KEYS.SEARCHES] || {};
         
         console.log("KA Plus: Settings loaded successfully:", settings);
         
+        if (redirectToFirstPage()) return;
+        applyAppearance(settings);
         isInitialized = true;
         processPage();
+        refreshWatchlist();
     } catch (e) {
         console.error("KA Plus: Error during initialization:", e);
     }
+}
+
+// Settings of the seen and favorite markers take effect in open tabs; all others need a reload.
+const LIVE_SETTINGS = ['markSeenAds', 'seenLabel', 'seenDim', 'seenColor',
+    'enableFavorites', 'favoriteFrame', 'favoriteBadge', 'favoriteColor'];
+
+function applyLiveSettings(next) {
+    const watchlistSwitchedOn = next.enableFavorites && !settings.enableFavorites;
+    LIVE_SETTINGS.forEach(key => { settings[key] = next[key]; });
+    if (watchlistSwitchedOn) refreshWatchlist();
+    applyAppearance(settings);
+    document.querySelectorAll('article[data-ka-processed]:not([data-ka-watch])').forEach(ad => {
+        const adId = getAdId(ad);
+        if (adId) refreshSeenMarker(ad, adId);
+    });
+    kaRefreshAll();
+}
+
+// Reads Kleinanzeigen's watch list on the pages whose listings carry its mark, and on the list
+// itself so the popup stays current.
+function refreshWatchlist() {
+    const listed = isSearchResultsPage() || window.location.pathname.startsWith('/m-merkliste');
+    if (settings.enableFavorites && listed) kaSyncWatchlist();
+}
+
+// Puts the "Gesehen" marker on a card or takes it off again. Safe to call repeatedly.
+function refreshSeenMarker(ad, adId) {
+    const seen = settings.markSeenAds && seenAds.includes(adId);
+    ad.classList.toggle('ka-seen', seen);
+    const titleContainer = ad.querySelector('.aditem-main--middle--title-container') || ad.querySelector('h2') || ad.querySelector('h3');
+    const indicator = titleContainer?.querySelector('.ka-seen-indicator');
+    if (!seen) {
+        indicator?.remove();
+    } else if (titleContainer && !indicator) {
+        const marker = document.createElement('span');
+        marker.className = 'ka-seen-indicator';
+        marker.innerText = 'Gesehen';
+        titleContainer.prepend(marker);
+    }
+}
+
+// Styles read these root classes and colours.
+function applyAppearance(look) {
+    const root = document.documentElement;
+    root.classList.toggle('ka-no-seen-label', !look.seenLabel);
+    root.classList.toggle('ka-no-seen-dim', !look.seenDim);
+    root.classList.toggle('ka-no-fav-frame', !look.favoriteFrame);
+    root.classList.toggle('ka-no-fav-badge', !look.favoriteBadge);
+    root.style.setProperty('--ka-seen-color', look.seenColor);
+    root.style.setProperty('--ka-fav-color', look.favoriteColor);
 }
 
 // Route to proper handlers based on URL
@@ -126,6 +207,30 @@ function processPage() {
     
     // Always process search results / ad lists (present on many pages)
     handleAdLists();
+    handleWatchlistPage();
+}
+
+// Kleinanzeigen's own watch list has its own card markup without ad IDs. Each card gets a
+// note button and shows the note. Safe to call repeatedly: the site renders this list itself.
+function handleWatchlistPage() {
+    if (!window.location.pathname.startsWith('/m-merkliste') || !settings.enableNotes) return;
+    document.querySelectorAll('article').forEach(card => {
+        const column = card.querySelector('h2')?.parentElement;
+        const adId = column && getAdId(card);
+        if (!adId || column.querySelector(':scope > .ka-card-actions')) return;
+
+        // Marks for kaCardColumn and kaRefreshAll (card-actions.js).
+        card.dataset.kaWatch = 'true';
+        card.dataset.kaProcessed = 'true';
+        const bar = document.createElement('div');
+        bar.className = 'ka-card-actions';
+        kaIsolate(bar);
+        bar.appendChild(kaButton('ka-action ka-action-note', 'pencil', 'Notiz',
+            () => kaTogglePanel(card, 'note', () => kaBuildNotePanel(card, adId))));
+        // Above the row with the card's own buttons.
+        column.insertBefore(bar, column.lastElementChild);
+        kaRefreshCard(card, adId);
+    });
 }
 
 /**
@@ -190,6 +295,7 @@ function handleAdLists() {
         if (container) {
             infiniteScrollInitialized = true;
             setupInfiniteScroll();
+            restoreListPosition();
         }
     }
 
@@ -305,31 +411,15 @@ function handleAdLists() {
         }
 
         // 5. Mark Seen Ads
-        if (seenAds.includes(adId)) {
-            ad.classList.add('ka-seen');
-            const titleContainer = ad.querySelector('.aditem-main--middle--title-container') || ad.querySelector('h2') || ad.querySelector('h3');
-            if (titleContainer && !titleContainer.querySelector('.ka-seen-indicator')) {
-                const indicator = document.createElement('span');
-                indicator.className = 'ka-seen-indicator';
-                indicator.innerText = 'Gesehen';
-                titleContainer.prepend(indicator);
-            }
-        }
+        refreshSeenMarker(ad, adId);
 
-        // 6. Map Link
-        let mapLink = null;
+        // 6. Map Link: the location itself opens Google Maps
         if (settings.enableMaps) {
-            const locEl = ad.querySelector('.aditem-main--top--left, .aditem-details');
-            const locText = locEl ? locEl.textContent.trim().replace(/\s+/g, ' ') : '';
-            if (locText) {
-                const cityMatch = locText.match(/(\d{5})\s+(.+)/) || [null, locText];
-                const query = encodeURIComponent(cityMatch[1] ? `${cityMatch[1]} ${cityMatch[2]}` : cityMatch[0]);
-                mapLink = `https://www.google.com/maps/search/?api=1&query=${query}`;
-            }
+            linkLocationToMap(ad);
         }
 
         // 7. Inject Listing Cards Controls
-        injectListingControls(ad, adId, userId, userName, mapLink);
+        injectListingControls(ad, adId, userId, userName);
 
         // 8. Image slideshow on hover
         if (settings.enableImagePreviews) {
@@ -341,10 +431,8 @@ function handleAdLists() {
             watchSellerRating(ad, adId, titleEl?.href);
         }
 
-        // 9. Display Saved Note if present
-        if (settings.enableNotes && notes[adId]) {
-            injectNoteToListing(ad, notes[adId]);
-        }
+        // 9. Favorite, note and message buttons, favorite highlight and saved note
+        kaRenderCardActions(ad, adId);
 
         ad.dataset.kaProcessed = "true";
     });
@@ -436,11 +524,14 @@ function getCurrentPageNumber() {
     return match ? Number(match[1]) : 1;
 }
 
-function getPulledKey() {
-    const path = window.location.pathname
+function getFirstPagePath() {
+    return window.location.pathname
         .replace(/\/s-seite:\d+\//, '/s-')
         .replace(/\/seite:\d+(?=\/|$)/, '');
-    return PULLED_KEY_PREFIX + path + window.location.search;
+}
+
+function getPulledKey() {
+    return PULLED_KEY_PREFIX + getFirstPagePath() + window.location.search;
 }
 
 function getPulledMap() {
@@ -567,7 +658,31 @@ async function fillPage() {
     }
 }
 
-function injectListingControls(ad, adId, userId, userName, mapLink) {
+// Turns the location line of a result card into a link to Google Maps.
+function linkLocationToMap(ad) {
+    const line = ad.querySelector('.aditem-main--top--left') ||
+                 kaCardColumn(ad).firstElementChild?.firstElementChild;
+    // The line holds an icon, the location and possibly badges; only the location is linked.
+    const target = Array.from(line?.querySelectorAll('span') || [])
+        .find(span => !span.classList.contains('ka-rating-chip') && span.textContent.trim()) || line;
+    if (!target || target.querySelector('.ka-map-link')) return;
+
+    const text = target.textContent.trim().replace(/\s+/g, ' ');
+    const place = text.replace(/\([^)]*km[^)]*\)/i, '').trim();
+    if (!/\d{5}/.test(place)) return;
+
+    const link = document.createElement('a');
+    link.className = 'ka-map-link';
+    link.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.title = 'In Google Maps öffnen';
+    link.textContent = text;
+    link.onclick = (e) => e.stopPropagation();
+    target.replaceChildren(link);
+}
+
+function injectListingControls(ad, adId, userId, userName) {
     const mainContent = ad.querySelector('.aditem-main') || ad.children[1] || ad;
     if (!mainContent) return;
 
@@ -598,35 +713,9 @@ function injectListingControls(ad, adId, userId, userName, mapLink) {
         controls.appendChild(blockBtn);
     }
 
-    // Map Button
-    if (mapLink) {
-        const mapBtn = document.createElement('a');
-        mapBtn.className = 'ka-btn ka-btn-map';
-        kaSetIconLabel(mapBtn, 'map', 'Karte', 13);
-        mapBtn.href = mapLink;
-        mapBtn.target = '_blank';
-        mapBtn.onclick = (e) => e.stopPropagation();
-        controls.appendChild(mapBtn);
-    }
-
-    // Without block/map buttons the container would only add an empty gap below every listing.
+    // Without a block button the container would only add an empty gap below every listing.
     if (controls.children.length > 0) {
         mainContent.appendChild(controls);
-    }
-}
-
-function injectNoteToListing(ad, noteText) {
-    // The card is a flex row (image | text). The note belongs below the text column,
-    // not next to it as a third column.
-    const mainContent = ad.querySelector('.aditem-main') || ad.children[1] || ad;
-    if (!mainContent.querySelector('.ka-list-note')) {
-        const noteDiv = document.createElement('div');
-        noteDiv.className = 'ka-list-note';
-        // Notes are user input: always insert them as text, never as HTML.
-        const label = document.createElement('strong');
-        label.textContent = 'Meine Notiz:';
-        noteDiv.append(label, ' ', document.createTextNode(noteText));
-        mainContent.appendChild(noteDiv);
     }
 }
 
@@ -1010,7 +1099,12 @@ function handleAdDetailPage() {
         injectNotesArea(adId);
     }
 
-    // 4. Sparpilot price comparison widget
+    // 4. A message written on a result card is filled into the site's message window
+    if (settings.enableCardMessages) {
+        kaRunContactDraft(adId);
+    }
+
+    // 5. Sparpilot price comparison widget
     if (settings.enablePriceCompare) {
         injectSparpilotWidget();
     }
@@ -1077,7 +1171,7 @@ function injectDetailActions(adId, mapLink) {
     if (existing) {
         const grid = existing.querySelector('.ka-detail-grid');
         if (mapLink && grid && !grid.querySelector('.ka-detail-btn-map')) {
-            grid.insertBefore(buildMapButton(mapLink), grid.children[1] || null);
+            grid.insertBefore(buildMapButton(mapLink), grid.querySelector('.ka-detail-btn-template'));
         }
         return;
     }
@@ -1115,6 +1209,14 @@ function injectDetailActions(adId, mapLink) {
         grid.appendChild(templateBtn);
 
         actionsDiv.appendChild(grid);
+        if (settings.enableTags) {
+            const tagBox = document.createElement('div');
+            tagBox.className = 'ka-detail-tags';
+            tagBox.appendChild(kaBuildTagPicker(
+                () => kaTagsOfAd(adId),
+                tags => kaSetAdTags(adId, kaReadDetailInfo, tags)));
+            actionsDiv.appendChild(tagBox);
+        }
 
         // Below Kleinanzeigen's own buttons ("Nachricht schreiben", "Anzeige teilen"), as a
         // sibling of their islands so the page's re-rendering does not remove it.
@@ -1150,24 +1252,11 @@ function injectNotesArea(adId) {
 
     const noteSec = document.createElement('div');
     noteSec.className = 'ka-note-section';
-    noteSec.innerHTML = `
-        <h3>${kaIcon('pencil', 16)}Eigene Notizen</h3>
-        <textarea class="ka-note-textarea" placeholder="Notizen zu diesem Inserat eintragen..."></textarea>
-    `;
-
-    const textarea = noteSec.querySelector('.ka-note-textarea');
-    textarea.value = notes[adId] || '';
-
-    // Auto-save on typing
-    textarea.addEventListener('input', async () => {
-        const text = textarea.value.trim();
-        if (text) {
-            notes[adId] = text;
-        } else {
-            delete notes[adId];
-        }
-        await chrome.storage.local.set({ [STORAGE_KEYS.NOTES]: notes });
-    });
+    noteSec.dataset.kaAdId = adId;
+    const heading = document.createElement('h3');
+    kaSetIconLabel(heading, 'pencil', 'Eigene Notizen', 16);
+    noteSec.kaEditor = kaCreateNoteEditor(adId);
+    noteSec.append(heading, noteSec.kaEditor.element);
 
     // Outside the re-rendered seller box when possible, so the note field is not wiped.
     const island = parent.closest('astro-island');
@@ -1548,6 +1637,7 @@ function injectExporterButton() {
 
     btnContainer.appendChild(btn);
     listHeader.parentNode.insertBefore(btnContainer, listHeader);
+    kaInjectSearchButton(btnContainer);
 }
 
 function exportSearchResults() {
@@ -1603,6 +1693,8 @@ function exportSearchResults() {
  * ==========================================
  */
 async function markAsSeen(adId) {
+    // Switched off: nothing is recorded either.
+    if (!settings.markSeenAds) return;
     if (!seenAds.includes(adId)) {
         seenAds.push(adId);
         if (seenAds.length > 500) seenAds.shift(); // Max cache 500 items
@@ -1761,7 +1853,7 @@ const MAX_CONSECUTIVE_AUTO_LOADS = 5;
 let infiniteScrollRetryAfter = 0; // timestamp: no new fetch before this time after a failure
 
 function checkScrollTrigger(isAutoTrigger = false) {
-    if (infiniteScrollLoading || infiniteScrollFinished || !settings.enableInfiniteScroll || !nextPageUrl) {
+    if (restoringPosition || infiniteScrollLoading || infiniteScrollFinished || !settings.enableInfiniteScroll || !nextPageUrl) {
         return;
     }
     if (Date.now() < infiniteScrollRetryAfter) return;
@@ -1873,6 +1965,8 @@ function setupInfiniteScroll() {
     }
 
     initScrollListener();
+    // The page links are of no use while the list grows by itself.
+    document.documentElement.classList.add('ka-endless');
 
     // Trigger initial check in case the page is already too short
     setTimeout(() => {
@@ -1975,10 +2069,8 @@ async function loadNextPage() {
         });
         console.log(`KA Plus: Appending ${itemsToAppend.length} items (${newAdItems.size} new ads).`);
         itemsToAppend.forEach(item => parentContainer.appendChild(item));
-
-        try {
-            window.history.replaceState({}, '', currentUrlToFetch);
-        } catch (e) {}
+        // The address stays on page 1: "back" from a listing has to show the whole list again.
+        loadedExtraPages++;
 
         // Process the newly added listings
         handleAdLists();
@@ -2043,6 +2135,97 @@ async function loadNextPage() {
     }
 }
 
+/**
+ * ==========================================
+ * BACK TO THE SAME PLACE IN AN ENDLESS LIST
+ * ==========================================
+ */
+const LIST_POSITION_PREFIX = 'ka_position:';
+let loadedExtraPages = 0;
+let restoringPosition = false;
+
+// With endless scrolling the list starts at page 1 and grows. A page number in the address (an
+// older history entry, a bookmark) would show only the rest of the results.
+function redirectToFirstPage() {
+    if (!settings.enableInfiniteScroll || !isSearchResultsPage() || getCurrentPageNumber() === 1) return false;
+    window.location.replace(getFirstPagePath() + window.location.search);
+    return true;
+}
+
+function listPositionKey() {
+    return LIST_POSITION_PREFIX + window.location.pathname + window.location.search;
+}
+
+function findListing(adId) {
+    return document.querySelector(`article[data-adid="${adId}"]`);
+}
+
+// Remembers the listing at the top of the window and how far the list had grown.
+function saveListPosition() {
+    if (!isInitialized || restoringPosition || !settings.enableInfiniteScroll || !isSearchResultsPage()) return;
+    const card = Array.from(document.querySelectorAll('article[data-adid]'))
+        .find(ad => ad.offsetParent && ad.getBoundingClientRect().bottom > 0);
+    if (!card) return;
+    try {
+        sessionStorage.setItem(listPositionKey(), JSON.stringify({
+            pages: loadedExtraPages,
+            adId: card.dataset.adid,
+            top: Math.round(card.getBoundingClientRect().top)
+        }));
+        // The browser would scroll before the further pages are there again.
+        window.history.scrollRestoration = 'manual';
+    } catch (e) {
+        logFailureOnce('List position could not be saved', e);
+    }
+}
+
+// The position saved for this list, if the page was reached with "back" or reloaded.
+function readListPosition() {
+    const navigation = performance.getEntriesByType('navigation')[0]?.type;
+    if (navigation !== 'back_forward' && navigation !== 'reload') return null;
+    try {
+        return JSON.parse(sessionStorage.getItem(listPositionKey()));
+    } catch (e) {
+        logFailureOnce('List position could not be read', e);
+        return null;
+    }
+}
+
+function restoreListPosition() {
+    const saved = readListPosition();
+    if (!saved) return;
+    // Set at once: the scroll check must not start its own page load in between.
+    restoringPosition = true;
+    setTimeout(() => loadUpTo(saved), 0); // once the cards on this page are processed
+}
+
+// Loads pages until the remembered listing is there again and scrolls to it.
+async function loadUpTo(saved) {
+    // Someone who starts scrolling while the pages load is not pulled away.
+    let userMoved = false;
+    const events = ['wheel', 'touchstart', 'keydown', 'mousedown'];
+    const noteMove = () => { userMoved = true; };
+    events.forEach(type => window.addEventListener(type, noteMove, { passive: true }));
+
+    try {
+        while (!userMoved && !findListing(saved.adId) && loadedExtraPages < saved.pages && nextPageUrl) {
+            const before = loadedExtraPages;
+            await loadNextPage();
+            if (loadedExtraPages === before) break;
+        }
+        const card = findListing(saved.adId);
+        if (card && !userMoved) {
+            window.scrollTo(0, window.scrollY + card.getBoundingClientRect().top - saved.top);
+        }
+    } finally {
+        restoringPosition = false;
+        events.forEach(type => window.removeEventListener(type, noteMove));
+    }
+    checkScrollTrigger(true);
+}
+
+window.addEventListener('pagehide', saveListPosition);
+
 // End of the results: no further loads, neither by scrolling nor by the auto-load check.
 function finishInfiniteScroll(spinner) {
     nextPageUrl = null;
@@ -2087,6 +2270,7 @@ function throttle(func, limit) {
 const observer = new MutationObserver((mutations) => {
     if (isInitialized) {
         handleAdLists();
+        handleWatchlistPage();
     }
 });
 
@@ -2121,7 +2305,13 @@ function showSwitchBanner(isOn) {
     (document.body || document.documentElement).appendChild(bar);
 }
 
+// A page restored by "back" without reloading may hold an old copy of the watch list.
+window.addEventListener('pageshow', e => { if (e.persisted && isInitialized) refreshWatchlist(); });
+
 chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && isInitialized && changes[STORAGE_KEYS.SETTINGS]) {
+        applyLiveSettings({ ...DEFAULT_SETTINGS, ...changes[STORAGE_KEYS.SETTINGS].newValue });
+    }
     if (area === 'local' && changes.extensionEnabled) {
         showSwitchBanner(changes.extensionEnabled.newValue !== false);
     }

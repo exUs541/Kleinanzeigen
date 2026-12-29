@@ -26,6 +26,11 @@
         "icons.js",
         "inline-confirm.js",
         "image-saver.js",
+        "note-markdown.js",
+        "note-editor.js",
+        "tags.js",
+        "watchlist.js",
+        "card-actions.js",
         "content.js"
       ],
       "css": [
