@@ -211,10 +211,6 @@ button.ka-tag[aria-pressed="false"] { background: transparent; border-color: var
 .ka-md h4, .ka-md h5, .ka-md h6 { font-size: 12px; margin: 2px 0; }
 .ka-md ul.ka-md-checklist { list-style: none; }
 .ka-md p:has(> br:only-child) { display: none; }
-.plus-box { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--accent-soft); }
-.ka-plus-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.ka-plus-buy { padding: 3px 12px; border: 0; border-radius: 9999px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
-.ka-plus-login { padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; text-decoration: underline; cursor: pointer; }
 .empty-state { padding: 16px 12px; text-align: center; color: var(--muted); }
 
 /* Buttons */
@@ -280,6 +276,7 @@ button.ka-tag[aria-pressed="false"] { background: transparent; border-color: var
   padding-top: 10px;
   border-top: 1px solid var(--border);
 }
+.donate-note { margin: 12px 0 0; text-align: center; }
 .footer-version { justify-self: start; font-size: 11px; color: var(--muted); }
 .footer-feedback { justify-self: end; font-size: 11px; color: var(--accent); text-decoration: none; }
 .footer-feedback:hover { text-decoration: underline; }

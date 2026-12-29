@@ -150,29 +150,26 @@ function processPage() {
     handleWatchlistPage();
 }
 
-// Kleinanzeigen's own watch list has its own card markup without ad IDs. It only shows the
-// note; editing stays on the listing page. Safe to call repeatedly.
+// Kleinanzeigen's own watch list has its own card markup without ad IDs. Each card gets a
+// note button and shows the note. Safe to call repeatedly: the site renders this list itself.
 function handleWatchlistPage() {
-    if (!window.location.pathname.startsWith('/m-merkliste')) return;
+    if (!window.location.pathname.startsWith('/m-merkliste') || !settings.enableNotes) return;
     document.querySelectorAll('article').forEach(card => {
         const column = card.querySelector('h2')?.parentElement;
         const adId = column && getAdId(card);
-        if (!adId) return;
+        if (!adId || column.querySelector(':scope > .ka-card-actions')) return;
 
-        const text = settings.enableNotes ? notes[adId] : '';
-        let note = column.querySelector(':scope > .ka-watch-note');
-        if (!text) {
-            note?.remove();
-            return;
-        }
-        if (!note) {
-            note = document.createElement('div');
-            note.className = 'ka-list-note ka-watch-note';
-            kaIsolate(note);
-            // Above the row with the card's own buttons.
-            column.insertBefore(note, column.lastElementChild);
-        }
-        kaRenderNote(note, text);
+        // Marks for kaCardColumn and kaRefreshAll (card-actions.js).
+        card.dataset.kaWatch = 'true';
+        card.dataset.kaProcessed = 'true';
+        const bar = document.createElement('div');
+        bar.className = 'ka-card-actions';
+        kaIsolate(bar);
+        bar.appendChild(kaButton('ka-action ka-action-note', 'pencil', 'Notiz',
+            () => kaTogglePanel(card, 'note', () => kaBuildNotePanel(card, adId))));
+        // Above the row with the card's own buttons.
+        column.insertBefore(bar, column.lastElementChild);
+        kaRefreshCard(card, adId);
     });
 }
 
@@ -1161,7 +1158,6 @@ function injectDetailActions(adId, mapLink) {
         if (settings.enableTags) {
             const tagBox = document.createElement('div');
             tagBox.className = 'ka-detail-tags';
-            tagBox.dataset.kaAdId = adId;
             tagBox.appendChild(kaBuildTagPicker(
                 () => kaTagsOfAd(adId),
                 tags => kaSetAdTags(adId, kaReadDetailInfo, tags)));

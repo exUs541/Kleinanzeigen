@@ -594,7 +594,7 @@ article[data-adid].ka-favorite, .aditem.ka-favorite {
 .ka-action-primary:hover { background: #24500f; }
 
 .ka-list-note { cursor: pointer; overflow-wrap: anywhere; }
-.ka-list-note.ka-watch-note { cursor: auto; margin-bottom: 8px; }
+article[data-ka-watch] .ka-card-actions { margin-bottom: 8px; }
 .ka-note-label { display: block; font-style: normal; margin-bottom: 2px; }
 .ka-md { max-height: 260px; overflow: auto; font-style: normal; line-height: 1.45; }
 .ka-md p, .ka-md ul, .ka-md ol, .ka-md blockquote, .ka-md pre, .ka-md h4, .ka-md h5, .ka-md h6 { margin: 0 0 4px; padding: 0; }
@@ -683,11 +683,3 @@ button.ka-tag[aria-pressed="false"] { background: #fff; border-color: #cbd5e1; c
 .ka-export-btn-container { flex-wrap: wrap; gap: 8px; }
 .ka-search-panel { flex-basis: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
 .ka-search-panel > .ka-tag-input { margin: 0 0 8px; }
-
-/* Paid extras (plus.js) */
-.ka-plus-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; color: #475569; font: 12px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif; }
-.ka-plus-buy { padding: 3px 12px; border: 1px solid #326916; border-radius: 9999px; background: #326916; color: #fff; font: 600 12px/1.4 inherit; cursor: pointer; }
-.ka-plus-login { padding: 0; border: 0; background: transparent; color: #475569; font: inherit; text-decoration: underline; cursor: pointer; }
-.ka-editor-plus { display: none; }
-html.ka-free .ka-editor-plus { display: flex; }
-html.ka-free .ka-editor-toolbar { display: none; }

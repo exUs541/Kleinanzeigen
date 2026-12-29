@@ -114,13 +114,7 @@ function kaCreateNoteEditor(adId, onSaved = () => {}, extra = null) {
     };
 
     /* ----- pictures ----- */
-    const plusHint = kaPlusHint('Formatieren, Listen, Tabellen und Bilder');
-    plusHint.classList.add('ka-editor-plus');
     const addImages = async files => {
-        if (!kaHasPlus()) {
-            status.textContent = 'Bilder gibt es mit Plus.';
-            return;
-        }
         for (const file of files) {
             try {
                 const id = await kaStoreNoteImage(file);
@@ -420,8 +414,7 @@ function kaCreateNoteEditor(adId, onSaved = () => {}, extra = null) {
     row.append(status);
     if (extra) row.append(extra);
 
-    // Only one of toolbar and hint is visible (styles, class ka-free).
-    element.append(toolbar, plusHint, linkRow, area, row);
+    element.append(toolbar, linkRow, area, row);
     setText(notes[adId] || '');
     return { element, area, setText };
 }

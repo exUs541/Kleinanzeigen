@@ -34,12 +34,6 @@ async function kaRememberTag(name) {
  * @param {Function} setSelected  stores the new list
  */
 function kaBuildTagPicker(getSelected, setSelected) {
-    if (!kaHasPlus()) {
-        const locked = kaPlusHint('Tags und gemerkte Suchen');
-        locked.kaRender = () => {};
-        return locked;
-    }
-
     const picker = document.createElement('div');
     picker.className = 'ka-tag-picker';
 
@@ -157,15 +151,8 @@ function kaInjectSearchButton(container) {
             btn.setAttribute('aria-expanded', 'false');
             return;
         }
-        if (kaHasPlus()) {
-            if (!savedSearches[kaSearchKey()]) await kaSaveSearch({});
-            container.appendChild(kaBuildSearchPanel(btn));
-        } else {
-            const panel = document.createElement('div');
-            panel.className = 'ka-search-panel';
-            panel.appendChild(kaPlusHint('Suchen merken und taggen'));
-            container.appendChild(panel);
-        }
+        if (!savedSearches[kaSearchKey()]) await kaSaveSearch({});
+        container.appendChild(kaBuildSearchPanel(btn));
         btn.setAttribute('aria-expanded', 'true');
     });
     container.prepend(btn);

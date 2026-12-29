@@ -69,32 +69,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     kaSetIconLabel(document.getElementById('add-snippet-btn'), 'plus', 'Antwort hinzufügen', 14);
     await initNewFeatureTags();
     await initMasterSwitch();
-    await initPlus();
 });
-
-// ExtensionPay's payment page doubles as the page to manage or cancel a subscription.
-function plusActiveLine() {
-    const line = document.createElement('div');
-    line.className = 'ka-plus-hint';
-    const text = document.createElement('span');
-    text.textContent = 'Plus-Abo ist aktiv.';
-    line.append(text, kaPlusButton('Abo verwalten', 'ka-plus-buy', 'ka-plus-login', text));
-    return line;
-}
-
-// Paid extras: the offer while locked, a short confirmation once subscribed.
-async function initPlus() {
-    if (!KA_EXTPAY_ID) return;
-    const box = document.getElementById('plus-box');
-    const render = () => {
-        box.replaceChildren(kaHasPlus()
-            ? plusActiveLine()
-            : kaPlusHint('Notizen und Anschreiben in der Liste, Formatierung, Tags und gemerkte Suchen'));
-        box.hidden = false;
-    };
-    await kaInitPlus(render);
-    render();
-}
 
 // 0. Master switch: while it is off the content script does nothing on kleinanzeigen.de.
 // The content script reads the switch when a page loads, so a tab that is already open shows
