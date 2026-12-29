@@ -8,7 +8,7 @@
  * locked and nothing is sent anywhere.
  */
 
-const KA_EXTPAY_ID = '';
+const KA_EXTPAY_ID = 'kleinanzeigen';
 const KA_PLUS_PRICE = '2,99 € pro Jahr';
 const KA_PLUS_KEY = 'ka_plus';
 // A subscription can end, so a paid state is looked up again after a day.

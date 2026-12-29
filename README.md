@@ -81,7 +81,7 @@ The extension runs straight from this folder, there is no build step.
 | `background.js` | service worker (image downloads) |
 | `content.js`, `content.css` | everything on kleinanzeigen.de pages |
 | `note-markdown.js` | Markdown and pictures in notes |
-| `plus.js`, `vendor/ExtPay.js` | paid extras; off until `KA_EXTPAY_ID` is set. `ExtPay.js` is third-party code under LGPL-3.0, see `vendor/ExtPay-license.txt` |
+| `plus.js`, `vendor/ExtPay.js` | paid extras (yearly Plus subscription), switched off when `KA_EXTPAY_ID` is empty. `ExtPay.js` is third-party code under LGPL-3.0, see `vendor/ExtPay-license.txt` |
 | `note-editor.js` | the note editor |
 | `tags.js` | tags and saved searches |
 | `card-actions.js` | favorites, notes and message draft |
