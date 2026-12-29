@@ -212,7 +212,7 @@ textarea:focus, input[type="text"]:focus { outline: none; border-color: var(--ac
 .list-item { flex-wrap: wrap; }
 .list-container.is-editing { max-height: none; }
 .entry-editor { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; flex-basis: 100%; }
-.entry-editor input[type="text"], .entry-editor .ka-tag-picker { box-sizing: border-box; width: 100%; }
+.entry-editor .ka-tag-picker, .entry-editor input[type="text"], .favorite-text input[type="text"] { box-sizing: border-box; width: 100%; }
 .entry-editor .ka-tag-input { margin-top: 6px; }
 .entry-actions { display: flex; flex-shrink: 0; }
 .edit-entry-btn:hover { background: var(--accent-soft); color: var(--accent); }

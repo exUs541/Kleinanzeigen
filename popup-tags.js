@@ -164,29 +164,34 @@ function addEntryEditor(item, entry) {
         item.closest('.list-container').classList.add('is-editing');
         // The editor shows the tags and the name itself, so they are not on screen twice.
         item.querySelector('.ka-tag-row')?.remove();
-        if (entry.editor.saveName) item.querySelector('.list-item-title').hidden = true;
         item.append(buildEntryEditor(entry));
-        item.querySelector('.entry-editor input').focus();
+        if (entry.editor.saveName) {
+            // The name field takes the place of the title.
+            const title = item.querySelector('.list-item-title');
+            title.hidden = true;
+            title.before(buildNameInput(entry));
+        }
+        item.querySelector('input').focus();
     };
+}
+
+function buildNameInput(entry) {
+    const name = document.createElement('input');
+    name.type = 'text';
+    name.value = entry.editor.name;
+    name.maxLength = 120;
+    name.setAttribute('aria-label', 'Name der Suche');
+    name.addEventListener('change', () => {
+        const typed = name.value.trim();
+        if (typed) entry.editor.saveName(typed);
+        else name.value = entry.editor.name;
+    });
+    return name;
 }
 
 function buildEntryEditor(entry) {
     const editor = document.createElement('div');
     editor.className = 'entry-editor';
-
-    if (entry.editor.saveName) {
-        const name = document.createElement('input');
-        name.type = 'text';
-        name.value = entry.editor.name;
-        name.maxLength = 120;
-        name.setAttribute('aria-label', 'Name der Suche');
-        name.addEventListener('change', () => {
-            const typed = name.value.trim();
-            if (typed) entry.editor.saveName(typed);
-            else name.value = entry.editor.name;
-        });
-        editor.append(name);
-    }
 
     let selected = entry.tags || [];
     editor.append(kaBuildTagPicker(() => selected, async tags => {
