@@ -1,6 +1,6 @@
 # Privacy Policy – Kleinanzeigen Plus
 
-**Kleinanzeigen Plus** does not collect or share your browsing data or anything you save with it. The only exception to local processing is the optional Plus purchase described below.
+**Kleinanzeigen Plus** does not collect or share your browsing data or anything you save with it. The only exception to local processing is the optional Plus subscription described below.
 
 ## Data Storage
 
@@ -24,9 +24,9 @@ No analytics, no tracking, no advertising.
 
 A picture or link you put into a note with a web address is loaded from that address when the note is shown.
 
-## Plus Purchase
+## Plus Subscription
 
-The optional one-time Plus purchase is handled by [ExtensionPay](https://extensionpay.com) with Stripe as payment processor. Nothing is sent to them until you click the button to buy or to restore a purchase. After that, the extension sends ExtensionPay a random key for this browser to check whether Plus is paid. Payment details and your email address are entered on their pages and are never seen by the extension. The key and the purchase state are kept in the browser's extension storage, which your browser may sync between your devices.
+The optional yearly Plus subscription is handled by [ExtensionPay](https://extensionpay.com) with Stripe as payment processor. Nothing is sent to them until you click the button to subscribe or to restore a subscription. After that, the extension sends ExtensionPay a random key for this browser, about once a day while you use it, to check whether the subscription is active. Payment details and your email address are entered on their pages and are never seen by the extension. The key and the subscription state are kept in the browser's extension storage, which your browser may sync between your devices.
 
 ## Downloads
 
@@ -34,7 +34,7 @@ The optional image download feature saves listing images directly to the user's 
 
 ## Third Parties
 
-No user data is sold. Apart from the Plus purchase above, nothing is transferred to any third party.
+No user data is sold. Apart from the Plus subscription above, nothing is transferred to any third party.
 
 ## Contact
 

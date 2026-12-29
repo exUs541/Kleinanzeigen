@@ -139,7 +139,7 @@ function kaRenderCardActions(ad, adId) {
     const url = ad.dataset.href || ad.querySelector(KA_TITLE_LINK_SELECTOR)?.getAttribute('href');
     if (settings.enableCardMessages && url) {
         bar.appendChild(kaButton('ka-action ka-action-message', 'message', 'Anschreiben',
-            () => kaTogglePanel(ad, 'message', () => kaBuildMessagePanel(adId, url))));
+            () => kaTogglePanel(ad, 'message', () => kaPlusOnly('Anschreiben aus der Liste', () => kaBuildMessagePanel(adId, url)))));
     }
     if (bar.children.length > 0) column.appendChild(bar);
     kaRefreshCard(ad, adId);
@@ -169,7 +169,7 @@ function kaRefreshCard(ad, adId) {
     kaRefreshCardTags(column, bar, adId);
 
     // While the note is being edited, the editor takes the place of the note.
-    const editing = column.querySelector(':scope > .ka-card-panel[data-type="note"]');
+    const editing = column.querySelector(':scope > .ka-card-panel[data-type="note"] .ka-editor');
     const text = settings.enableNotes && !editing ? notes[adId] : '';
     let note = column.querySelector(':scope > .ka-list-note');
     if (!text) {
@@ -268,7 +268,16 @@ function kaTogglePanel(ad, type, build) {
     (panel.querySelector('[contenteditable="true"]') || panel.querySelector('textarea, input'))?.focus();
 }
 
+// In the free version a locked panel only explains itself (plus.js).
+function kaPlusOnly(feature, build) {
+    if (kaHasPlus()) return build();
+    const panel = document.createElement('div');
+    panel.appendChild(kaPlusHint(feature));
+    return panel;
+}
+
 function kaBuildNotePanel(ad, adId) {
+    if (!kaHasPlus()) return kaPlusOnly('Notizen aus der Liste');
     const panel = document.createElement('div');
     const done = kaButton('ka-action', 'check', 'Fertig',
         () => kaTogglePanel(ad, 'note', () => kaBuildNotePanel(ad, adId)));

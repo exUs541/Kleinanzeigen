@@ -71,14 +71,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     await initPlus();
 });
 
-// Paid extras: the offer while locked, a short confirmation once bought.
+// ExtensionPay's payment page doubles as the page to manage or cancel a subscription.
+function plusActiveLine() {
+    const line = document.createElement('div');
+    line.className = 'ka-plus-hint';
+    const text = document.createElement('span');
+    text.textContent = 'Plus-Abo ist aktiv.';
+    line.append(text, kaPlusButton('Abo verwalten', 'ka-plus-buy', 'ka-plus-login', text));
+    return line;
+}
+
+// Paid extras: the offer while locked, a short confirmation once subscribed.
 async function initPlus() {
     if (!KA_EXTPAY_ID) return;
     const box = document.getElementById('plus-box');
     const render = () => {
         box.replaceChildren(kaHasPlus()
-            ? document.createTextNode('Plus ist freigeschaltet.')
-            : kaPlusHint('Tags, gemerkte Suchen und Formatierung'));
+            ? plusActiveLine()
+            : kaPlusHint('Notizen und Anschreiben in der Liste, Formatierung, Tags und gemerkte Suchen'));
         box.hidden = false;
     };
     await kaInitPlus(render);

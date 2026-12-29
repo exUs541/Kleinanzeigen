@@ -32,7 +32,7 @@ async function refreshPlus() {
     if (!extpay) return;
     // Throws when offline: the last known state then stays in place.
     const user = await extpay.getUser();
-    await chrome.storage.local.set({ [KA_PLUS_KEY]: { paid: Boolean(user.paid) } });
+    await chrome.storage.local.set({ [KA_PLUS_KEY]: { paid: Boolean(user.paid), checkedAt: Date.now() } });
 }
 
 const PLUS_ACTIONS = {
