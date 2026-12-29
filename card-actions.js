@@ -197,7 +197,9 @@ function kaRefreshCard(ad, adId) {
 }
 
 function kaRefreshCardTags(column, bar, adId) {
-    const tags = settings.enableTags ? kaTagsOfAd(adId) : [];
+    // While the tags are being edited, the picker takes the place of the tag row.
+    const picking = column.querySelector(':scope > .ka-card-panel[data-type="tags"]');
+    const tags = settings.enableTags && !picking ? kaTagsOfAd(adId) : [];
     let row = column.querySelector(':scope > .ka-card-tags');
     if (tags.length === 0) {
         row?.remove();

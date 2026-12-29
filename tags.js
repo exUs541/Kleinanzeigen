@@ -129,11 +129,13 @@ function kaRefreshSearchButton() {
     const btn = document.querySelector('.ka-search-btn');
     if (!btn) return;
     const saved = savedSearches[kaSearchKey()];
-    const state = saved ? `saved:${saved.tags.join()}` : 'new';
+    // While the panel is open, its picker shows the tags; the button does not repeat them.
+    const tags = saved && btn.getAttribute('aria-expanded') !== 'true' ? saved.tags : [];
+    const state = saved ? `saved:${tags.join()}` : 'new';
     if (btn.dataset.kaState === state) return;
     btn.dataset.kaState = state;
     kaSetIconLabel(btn, saved ? 'check' : 'tag',
-        saved ? ['Suche gemerkt', ...saved.tags].join(' · ') : 'Suche merken', 14);
+        saved ? ['Suche gemerkt', ...tags].join(' · ') : 'Suche merken', 14);
 }
 
 // Button next to the CSV export; opens a small panel to name and tag the search.
@@ -149,11 +151,13 @@ function kaInjectSearchButton(container) {
         if (open) {
             open.remove();
             btn.setAttribute('aria-expanded', 'false');
+            kaRefreshSearchButton();
             return;
         }
         if (!savedSearches[kaSearchKey()]) await kaSaveSearch({});
         container.appendChild(kaBuildSearchPanel(btn));
         btn.setAttribute('aria-expanded', 'true');
+        kaRefreshSearchButton();
     });
     container.prepend(btn);
     kaRefreshSearchButton();
@@ -178,6 +182,7 @@ function kaBuildSearchPanel(btn) {
     const close = () => {
         panel.remove();
         btn.setAttribute('aria-expanded', 'false');
+        kaRefreshSearchButton();
     };
     const row = document.createElement('div');
     row.className = 'ka-panel-row';
