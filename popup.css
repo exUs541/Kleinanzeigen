@@ -325,7 +325,7 @@ button.ka-tag[aria-pressed="false"] { background: transparent; border-color: var
 .rating-filter { margin: 8px 0 0; padding: 8px 12px 10px; border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; }
 .rating-filter legend { padding: 0 4px; margin-left: -4px; font-size: 12px; color: var(--muted); }
 .rating-options { display: flex; flex-wrap: wrap; gap: 4px; }
-.rating-filter .rating-option {
+:is(.rating-filter, .look-fields) .rating-option {
     display: inline-flex; align-items: center; gap: 4px;
     padding: 2px 7px;
     border: 1px solid var(--border);
@@ -339,7 +339,13 @@ button.ka-tag[aria-pressed="false"] { background: transparent; border-color: var
 .form-group.is-disabled .rating-option { cursor: not-allowed; }
 
 /* How seen and favorite listings look */
-.look-fields { margin-top: 12px; }
+.look-panel { margin-top: 8px; border: 1px solid var(--border); border-radius: var(--radius); }
+.look-panel summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; cursor: pointer; list-style: none; }
+.look-panel summary::-webkit-details-marker { display: none; }
+.look-panel summary::after { content: ""; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.look-panel[open] summary::after { transform: rotate(-135deg); }
+.look-panel summary:hover { background: var(--hover); border-radius: var(--radius); }
+.look-fields { margin: 0; padding: 4px 12px 10px; border: 0; min-width: 0; }
 .look-fields .help { margin: 6px 0 0; }
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .swatch { display: inline-flex; margin: 0; cursor: pointer; }

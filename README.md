@@ -64,7 +64,7 @@ All data (settings, favorites, notes, blocked sellers, hidden listings, template
 
 ## Support
 
-- Everything is free. If you [donate on Patreon](https://www.patreon.com/c/exus541), your change requests are handled first.
+- Kleinanzeigen Plus is free. If it helps you, please consider [supporting it on Patreon](https://www.patreon.com/c/exus541). Your support lets me focus on improving the extension, take individual requests into account and ship updates quickly.
 - Questions, bugs or ideas: [open an issue](https://github.com/exUs541/Kleinanzeigen/issues).
 - More about Kleinanzeigen Plus and the other extensions: [exus541.github.io/portfolio](https://exus541.github.io/portfolio/index.html), with a [feedback form](https://exus541.github.io/portfolio/feedback.html).
 
