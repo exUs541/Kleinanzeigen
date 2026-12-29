@@ -32,7 +32,7 @@
     <nav class="tabs-nav" role="tablist" aria-label="Bereiche">
         <button class="tab-btn active" data-tab="tab-filter" role="tab" aria-selected="true">Filter</button>
         <button class="tab-btn" data-tab="tab-helpers" role="tab" aria-selected="false">Hilfen</button>
-        <button class="tab-btn" data-tab="tab-favorites" role="tab" aria-selected="false">Favoriten</button>
+        <button class="tab-btn" data-tab="tab-favorites" role="tab" aria-selected="false">Sammlung</button>
         <button class="tab-btn" data-tab="tab-templates" role="tab" aria-selected="false">Vorlagen</button>
         <button class="tab-btn" data-tab="tab-blocked" role="tab" aria-selected="false">Blockiert</button>
     </nav>
@@ -143,6 +143,11 @@
                     <input type="checkbox" id="opt-card-messages" role="switch">
                     <span class="toggle-slider"></span>
                 </label>
+                <label class="toggle-container" title="Inserate und Suchen mit eigenen Tags sortieren.">
+                    <span class="toggle-label">Tags <span class="new-tag" data-feature="enableTags" hidden>Neu</span></span>
+                    <input type="checkbox" id="opt-enable-tags" role="switch">
+                    <span class="toggle-slider"></span>
+                </label>
                 <label class="toggle-container">
                     <span class="toggle-label">Unendliches Scrollen</span>
                     <input type="checkbox" id="opt-infinite-scroll" role="switch">
@@ -166,13 +171,19 @@
             </div>
         </section>
 
-        <!-- Favorites -->
+        <!-- Collection -->
         <section id="tab-favorites" class="tab-content" role="tabpanel">
-            <h2 class="caption">Favoriten</h2>
-            <div id="favorites-list" class="list-container">
-                <div class="empty-state">Keine Favoriten gespeichert</div>
+            <div id="tag-filter" class="ka-tag-row tag-filter" hidden></div>
+            <button id="delete-tag" class="link-btn" hidden></button>
+            <h2 class="caption">Gemerkte Suchen</h2>
+            <div id="searches-list" class="list-container">
+                <div class="empty-state">Keine Suchen gemerkt</div>
             </div>
-            <p class="help">Favoriten bleiben nur in diesem Browser und stehen nicht auf der Kleinanzeigen-Merkliste.</p>
+            <h2 class="caption">Inserate</h2>
+            <div id="favorites-list" class="list-container">
+                <div class="empty-state">Keine Inserate gespeichert</div>
+            </div>
+            <p class="help">Favoriten, Tags und Suchen bleiben nur in diesem Browser.</p>
         </section>
 
         <!-- Templates and snippets -->
@@ -220,6 +231,7 @@
     <script src="icons.js"></script>
     <script src="inline-confirm.js"></script>
     <script src="note-markdown.js"></script>
+    <script src="tags.js"></script>
     <script src="popup.js"></script>
 </body>
 </html>

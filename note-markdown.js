@@ -17,16 +17,18 @@ const KA_NOTE_IMAGE_KEEP_MS = 24 * 60 * 60 * 1000;
 
 // Order matters: escapes and code first, then pictures before links, bold before italic.
 const KA_MD_INLINE = new RegExp([
-    /\\([\\`*_~[\]()!#>.+-])/.source,                                   // 1 escaped character
+    /\\([\\`*_~[\]()!#>.+|-])/.source,                                   // 1 escaped character
     /`([^`\n]+)`/.source,                                               // 2 code
     /!\[([^\]\n]*)\]\(\s*([^()\s]+)\s*\)/.source,                       // 3, 4 picture
     /\[((?:[^[\]\n]|\[[^\]\n]*\])+)\]\(\s*((?:[^()\s]|\([^()\s]*\))+)\s*\)/.source, // 5, 6 link
     /((?:https?:\/\/|www\.)[^\s<>]*[^\s<>.,;:!?"')\]*_~])/.source,      // 7 bare address
-    /\*\*(?=\S)([\s\S]*?\S)\*\*/.source,                                // 8 bold
+    /\*\*(?=\S)([\s\S]*?\S)\*\*(?!\*)/.source,                          // 8 bold
     /__(?=\S)([\s\S]*?\S)__/.source,                                    // 9 bold
     /~~(?=\S)([\s\S]*?\S)~~/.source,                                    // 10 struck through
     /\*(?=[^\s*])([^*]*[^\s*])\*/.source,                               // 11 italic
-    /(?<![\p{L}\p{N}])_(?=[^\s_])([^_]*[^\s_])_(?![\p{L}\p{N}])/.source // 12 italic
+    /(?<![\p{L}\p{N}])_(?=[^\s_])([^_]*[^\s_])_(?![\p{L}\p{N}])/.source, // 12 italic
+    /\*\*\*(?=\S)([\s\S]*?\S)\*\*\*/.source,                            // 13 bold italic
+    /\+\+(?=\S)([\s\S]*?\S)\+\+/.source                                   // 14 underlined
 ].join('|'), 'u');
 
 // Returns the address if it may be used, else null. Scripts and local files are never allowed.
@@ -68,8 +70,10 @@ function kaMdImage(source, alt) {
     image.referrerPolicy = 'no-referrer';
     image.addEventListener('click', () => image.classList.toggle('ka-md-img-large'));
     if (url) {
+        image.dataset.kaSrc = url;
         image.src = url;
     } else {
+        image.dataset.kaImage = storedId;
         const key = KA_NOTE_IMAGE_PREFIX + storedId;
         chrome.storage.local.get(key).then(data => {
             if (data[key]) image.src = data[key];
@@ -86,7 +90,7 @@ function kaMdInline(parent, text) {
         const match = KA_MD_INLINE.exec(rest);
         if (!match) break;
         if (match.index > 0) parent.append(rest.slice(0, match.index));
-        const [whole, escaped, code, alt, imageSource, label, href, bare, bold, bold2, struck, italic, italic2] = match;
+        const [whole, escaped, code, alt, imageSource, label, href, bare, bold, bold2, struck, italic, italic2, boldItalic, underlined] = match;
         const nested = (tag, content) => {
             const element = document.createElement(tag);
             kaMdInline(element, content);
@@ -108,6 +112,10 @@ function kaMdInline(parent, text) {
         } else if (bare !== undefined) {
             const url = kaSafeUrl(bare);
             if (url) node = kaMdLink(url, bare);
+        } else if (boldItalic !== undefined) {
+            node = kaMdElement('strong', nested('em', boldItalic));
+        } else if (underlined !== undefined) {
+            node = nested('u', underlined);
         } else if (bold !== undefined || bold2 !== undefined) {
             node = nested('strong', bold ?? bold2);
         } else if (struck !== undefined) {
@@ -123,7 +131,8 @@ function kaMdInline(parent, text) {
 }
 
 const KA_MD_LIST_ITEM = /^\s*(?:([-*+])|\d{1,9}[.)])\s+(.*)$/;
-const KA_MD_BLOCK_START = /^(\s*```|#{1,6}\s|\s*>|\s*(?:[-*+]|\d{1,9}[.)])\s|\s*(?:-{3,}|\*{3,})\s*$)/;
+const KA_MD_TABLE_RULE = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/;
+const KA_MD_BLOCK_START = /^(\s*\||\s*```|#{1,6}\s|\s*>|\s*(?:[-*+]|\d{1,9}[.)])\s|\s*(?:-{3,}|\*{3,})\s*$)/;
 
 function kaMdListItem(content) {
     const item = document.createElement('li');
@@ -140,6 +149,24 @@ function kaMdListItem(content) {
     return item;
 }
 
+function kaMdCells(line) {
+    return line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(cell => cell.trim());
+}
+
+function kaMdTable(rows) {
+    const table = document.createElement('table');
+    rows.forEach((cells, rowIndex) => {
+        const row = table.insertRow();
+        cells.forEach(text => {
+            const cell = document.createElement(rowIndex === 0 ? 'th' : 'td');
+            kaMdInline(cell, text);
+            if (!cell.childNodes.length) cell.append(document.createElement('br'));
+            row.append(cell);
+        });
+    });
+    return table;
+}
+
 /** Turns a note into a DOM fragment: headings, lists, quotes, code, links, pictures. */
 function kaRenderMarkdown(source) {
     const fragment = document.createDocumentFragment();
@@ -150,7 +177,12 @@ function kaRenderMarkdown(source) {
         const heading = line.match(/^(#{1,6})\s+(.*)$/);
         const listItem = line.match(KA_MD_LIST_ITEM);
         if (!line.trim()) {
+            fragment.append(kaMdElement('p', document.createElement('br')));
             i += 1;
+        } else if (/^\s*\|/.test(line) && KA_MD_TABLE_RULE.test(lines[i + 1] || '')) {
+            const rows = [kaMdCells(line)];
+            for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]); i += 1) rows.push(kaMdCells(lines[i]));
+            fragment.append(kaMdTable(rows));
         } else if (/^\s*```/.test(line)) {
             const code = [];
             for (i += 1; i < lines.length && !/^\s*```/.test(lines[i]); i += 1) code.push(lines[i]);
@@ -172,9 +204,13 @@ function kaRenderMarkdown(source) {
             const ordered = !listItem[1];
             const list = document.createElement(ordered ? 'ol' : 'ul');
             if (ordered) list.start = parseInt(line.trim(), 10);
+            // Checklist entries and plain entries form lists of their own.
+            const isTask = content => /^\[[ xX]\]\s/.test(content);
+            const tasks = !ordered && isTask(listItem[2]);
+            if (tasks) list.className = 'ka-md-checklist';
             for (; i < lines.length; i += 1) {
                 const item = lines[i].match(KA_MD_LIST_ITEM);
-                if (!item || !item[1] !== ordered) break;
+                if (!item || !item[1] !== ordered || (!ordered && isTask(item[2]) !== tasks)) break;
                 list.append(kaMdListItem(item[2]));
             }
             fragment.append(list);
@@ -192,6 +228,136 @@ function kaRenderMarkdown(source) {
         }
     }
     return fragment;
+}
+
+/* ---------- Writing back ---------- */
+
+const KA_MD_MARKS = { STRONG: '**', B: '**', EM: '*', I: '*', U: '++', S: '~~', DEL: '~~', STRIKE: '~~' };
+const KA_MD_BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI',
+    'TABLE', 'BLOCKQUOTE', 'PRE', 'HR']);
+const KA_MD_HEADING_LEVELS = { H1: 1, H2: 1, H3: 1, H4: 1, H5: 2, H6: 3 };
+
+// Keeps spaces outside the markers, and marks every line on its own.
+function kaMdWrap(text, mark) {
+    return text.split('\n').map(line => {
+        const [, lead, core, trail] = line.match(/^(\s*)([\s\S]*?)(\s*)$/);
+        return core ? lead + mark + core + mark + trail : line;
+    }).join('\n');
+}
+
+function kaMdWriteInline(nodes) {
+    const list = Array.from(nodes);
+    let out = '';
+    for (let i = 0; i < list.length; i += 1) {
+        const node = list[i];
+        if (node.nodeType === Node.TEXT_NODE) {
+            out += node.textContent.replace(/\n/g, ' ');
+            continue;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        const tag = node.tagName;
+        const mark = KA_MD_MARKS[tag];
+        if (mark) {
+            // Neighbours with the same format become one run.
+            const children = Array.from(node.childNodes);
+            while (list[i + 1]?.nodeType === Node.ELEMENT_NODE && KA_MD_MARKS[list[i + 1].tagName] === mark) {
+                i += 1;
+                children.push(...list[i].childNodes);
+            }
+            out += kaMdWrap(kaMdWriteInline(children), mark);
+        } else if (tag === 'BR') {
+            out += '\n';
+        } else if (tag === 'IMG') {
+            const source = node.dataset.kaImage ? `ka-img:${node.dataset.kaImage}` : node.dataset.kaSrc;
+            if (source) out += `![${node.alt.replace(/[[\]\n]/g, '').replace(/ \(Bild nicht mehr vorhanden\)$/, '') || 'Bild'}](${source})`;
+        } else if (tag === 'A') {
+            const href = (node.getAttribute('href') || '').replace(/ /g, '%20');
+            const text = kaMdWriteInline(node.childNodes);
+            out += kaSafeUrl(text) === kaSafeUrl(href) ? text : `[${text}](${href})`;
+        } else if (tag === 'CODE') {
+            out += `\`${node.textContent}\``;
+        } else if (tag !== 'INPUT') {
+            let inner = kaMdWriteInline(node.childNodes);
+            // The browser sometimes formats with styled spans instead of tags.
+            const style = node.style;
+            if (style.fontWeight === 'bold' || Number(style.fontWeight) >= 600) inner = kaMdWrap(inner, '**');
+            if (style.fontStyle === 'italic') inner = kaMdWrap(inner, '*');
+            if (style.textDecoration.includes('underline')) inner = kaMdWrap(inner, '++');
+            if (style.textDecoration.includes('line-through')) inner = kaMdWrap(inner, '~~');
+            out += inner;
+        }
+    }
+    return out;
+}
+
+// A trailing line break only keeps an empty line open in the editor.
+function kaMdWriteRun(nodes) {
+    return kaMdWriteInline(nodes).replace(/\n$/, '');
+}
+
+function kaMdWriteList(list) {
+    const ordered = list.tagName === 'OL';
+    let number = ordered ? list.start : 0;
+    const lines = [];
+    Array.from(list.children).forEach(child => {
+        if (child.tagName === 'UL' || child.tagName === 'OL') {
+            lines.push(...kaMdWriteList(child));
+            return;
+        }
+        const nested = Array.from(child.children).filter(el => el.tagName === 'UL' || el.tagName === 'OL');
+        const own = Array.from(child.childNodes).filter(node => !nested.includes(node));
+        const box = child.querySelector(':scope > input[type="checkbox"]');
+        const task = box ? `[${box.checked ? 'x' : ' '}] ` : '';
+        const text = kaMdWriteInline(own).replace(/\n+/g, ' ').trim();
+        if (text) lines.push(`${ordered ? `${number++}. ` : '- '}${task}${text}`);
+        nested.forEach(sublist => lines.push(...kaMdWriteList(sublist)));
+    });
+    return lines;
+}
+
+function kaMdWriteBlock(element) {
+    const tag = element.tagName;
+    if (KA_MD_HEADING_LEVELS[tag]) {
+        const text = kaMdWriteRun(element.childNodes).replace(/\n/g, ' ');
+        return [text ? `${'#'.repeat(KA_MD_HEADING_LEVELS[tag])} ${text}` : ''];
+    }
+    if (tag === 'UL' || tag === 'OL') return kaMdWriteList(element);
+    if (tag === 'HR') return ['---'];
+    if (tag === 'PRE') return ['```', element.textContent.replace(/\n$/, ''), '```'];
+    if (tag === 'BLOCKQUOTE') return kaMdWriteBlocks(element).join('\n').split('\n').map(line => `> ${line}`);
+    if (tag === 'TABLE') {
+        const rows = Array.from(element.rows, row => Array.from(row.cells, cell =>
+            kaMdWriteRun(cell.childNodes).replace(/\n+/g, ' ').trim().replace(/\|/g, '\\|')));
+        if (rows.length === 0) return [];
+        const line = cells => `| ${cells.join(' | ')} |`;
+        return [line(rows[0]), line(rows[0].map(() => '---')), ...rows.slice(1).map(line)];
+    }
+    const hasBlocks = Array.from(element.children).some(child => KA_MD_BLOCK_TAGS.has(child.tagName));
+    return hasBlocks ? kaMdWriteBlocks(element) : [kaMdWriteRun(element.childNodes)];
+}
+
+function kaMdWriteBlocks(parent) {
+    const lines = [];
+    let run = [];
+    const flush = () => {
+        if (run.length) lines.push(kaMdWriteRun(run));
+        run = [];
+    };
+    parent.childNodes.forEach(node => {
+        if (node.nodeType === Node.ELEMENT_NODE && KA_MD_BLOCK_TAGS.has(node.tagName)) {
+            flush();
+            lines.push(...kaMdWriteBlock(node));
+        } else {
+            run.push(node);
+        }
+    });
+    flush();
+    return lines;
+}
+
+/** Turns the content of the editor back into Markdown. */
+function kaDomToMarkdown(root) {
+    return kaMdWriteBlocks(root).join('\n').replace(/\u00a0/g, ' ').replace(/^\n+|\s+$/g, '');
 }
 
 /* ---------- Pictures ---------- */

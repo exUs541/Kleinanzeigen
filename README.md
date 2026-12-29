@@ -24,8 +24,9 @@
 - **Hide single listings**: a "Ausblenden" button on every photo hides a listing for good. The list of hidden listings can be cleared in the popup.
 - **Keyword filter for titles**: listings whose title contains words such as "defekt" or "Bastler" are hidden automatically. You edit the word list in the popup.
 - **"Gesehen" marker**: listings you already opened are marked in the list (up to 500 are remembered).
-- **Notes**: write your own note directly in the result list or on the listing page, with Markdown (bold, lists, links, pictures). Paste or drop a picture into the note to keep it with the listing.
+- **Notes**: write your own note directly in the result list or on the listing page. A toolbar formats text (bold, lists, checklists, tables, links); paste or drop a picture to keep it with the listing. Notes are stored as Markdown.
 - **Favorites**: mark listings with a heart in the result list or on the listing page. Favorites are highlighted in the list and collected in the popup. They stay in your browser and are not added to Kleinanzeigen's own watch list.
+- **Tags and saved searches**: tag listings and searches (e.g. for your flat or for friends). The popup's "Sammlung" tab lists them and filters by tag.
 - **Message sellers from the list**: write a message (with your reply snippets) on a result card; the listing opens with Kleinanzeigen's message window already filled in, and you send it there.
 - **Price comparison**: search the item on Google Shopping, Geizhals, eBay and Amazon with one click.
 - **Download images**: save all photos of a listing into its own folder (`Kleinanzeigen_<listing ID>`) in your Downloads folder.
@@ -80,6 +81,8 @@ The extension runs straight from this folder, there is no build step.
 | `background.js` | service worker (image downloads) |
 | `content.js`, `content.css` | everything on kleinanzeigen.de pages |
 | `note-markdown.js` | Markdown and pictures in notes |
+| `note-editor.js` | the note editor |
+| `tags.js` | tags and saved searches |
 | `card-actions.js` | favorites, notes and message draft |
 | `popup.html`, `popup.js`, `popup.css` | settings popup |
 | `icons/` | extension icons |

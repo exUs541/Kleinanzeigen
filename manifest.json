@@ -27,6 +27,8 @@
         "inline-confirm.js",
         "image-saver.js",
         "note-markdown.js",
+        "note-editor.js",
+        "tags.js",
         "card-actions.js",
         "content.js"
       ],

@@ -12,11 +12,14 @@ const STORAGE_KEYS = {
     NEW_FEATURES_SEEN: 'ka_new_features_seen',
     HIDDEN_META: 'ka_hidden_meta',
     FAVORITES: 'ka_favorites',
-    NOTES: 'ka_notes'
+    NOTES: 'ka_notes',
+    TAGS: 'ka_tags',
+    AD_TAGS: 'ka_ad_tags',
+    SEARCHES: 'ka_searches'
 };
 
 // Features that show a "Neu" tag in the popup until the user touches their switch once.
-const NEW_FEATURES = ['hideNearbyResults', 'enableTitleFilter', 'showSellerRating', 'enableRatingFilter', 'fillPages', 'enableFavorites', 'enableCardMessages'];
+const NEW_FEATURES = ['hideNearbyResults', 'enableTitleFilter', 'showSellerRating', 'enableRatingFilter', 'fillPages', 'enableFavorites', 'enableCardMessages', 'enableTags'];
 
 const DEFAULT_SETTINGS = {
     hideSponsored: true,
@@ -30,6 +33,7 @@ const DEFAULT_SETTINGS = {
     enableNotes: true,
     enableFavorites: true,
     enableCardMessages: true,
+    enableTags: true,
     enableInfiniteScroll: true,
     hideNearbyResults: false,
     showSellerRating: false,
@@ -198,6 +202,7 @@ async function updateUI() {
     document.getElementById('opt-infinite-scroll').checked = currentSettings.enableInfiniteScroll;
     document.getElementById('opt-enable-favorites').checked = currentSettings.enableFavorites;
     document.getElementById('opt-card-messages').checked = currentSettings.enableCardMessages;
+    document.getElementById('opt-enable-tags').checked = currentSettings.enableTags;
     document.getElementById('opt-fill-pages').checked = currentSettings.fillPages;
     renderFillPagesState();
 
@@ -209,7 +214,10 @@ async function updateUI() {
         STORAGE_KEYS.TEMPLATES,
         STORAGE_KEYS.HIDDEN_META,
         STORAGE_KEYS.FAVORITES,
-        STORAGE_KEYS.NOTES
+        STORAGE_KEYS.NOTES,
+        STORAGE_KEYS.TAGS,
+        STORAGE_KEYS.AD_TAGS,
+        STORAGE_KEYS.SEARCHES
     ]);
 
     const blocked = data[STORAGE_KEYS.BLOCKED_USERS] || [];
@@ -225,7 +233,7 @@ async function updateUI() {
     renderBlockedList(blocked);
     renderHiddenList(hidden, data[STORAGE_KEYS.HIDDEN_META] || {});
 
-    renderFavoritesList(data[STORAGE_KEYS.FAVORITES] || {}, data[STORAGE_KEYS.NOTES] || {});
+    renderCollection(data);
 
     // E. Render Templates List
     renderTemplatesList(templates);
@@ -270,6 +278,7 @@ function bindSettingsControls() {
     bindToggle('opt-enable-notes', 'enableNotes');
     bindToggle('opt-enable-favorites', 'enableFavorites');
     bindToggle('opt-card-messages', 'enableCardMessages');
+    bindToggle('opt-enable-tags', 'enableTags');
     bindToggle('opt-infinite-scroll', 'enableInfiniteScroll');
     document.getElementById('opt-infinite-scroll').addEventListener('change', renderFillPagesState);
     bindToggle('opt-fill-pages', 'fillPages');
@@ -409,48 +418,151 @@ function renderHiddenList(hiddenIds, meta) {
     });
 }
 
-// Favorites: newest first, with price, location and the own note.
-function renderFavoritesList(favorites, notes) {
-    const list = document.getElementById('favorites-list');
-    const entries = Object.entries(favorites).sort(([, a], [, b]) => (b.addedAt || 0) - (a.addedAt || 0));
-    if (entries.length === 0) {
-        list.innerHTML = '<div class="empty-state">Keine Favoriten gespeichert</div>';
-        return;
-    }
+// Collection: saved searches and listings (favorites and tagged ones), filtered by tag.
+let collectionTag = null;
 
+// Only links to kleinanzeigen.de are offered.
+function siteUrl(path) {
+    const url = new URL(path, 'https://www.kleinanzeigen.de');
+    return url.origin === 'https://www.kleinanzeigen.de' ? url.href : null;
+}
+
+function renderCollection(data) {
+    const favorites = data[STORAGE_KEYS.FAVORITES] || {};
+    const adTags = data[STORAGE_KEYS.AD_TAGS] || {};
+    const notes = data[STORAGE_KEYS.NOTES] || {};
+    const searches = data[STORAGE_KEYS.SEARCHES] || {};
+    const tags = data[STORAGE_KEYS.TAGS] || [];
+    if (!tags.includes(collectionTag)) collectionTag = null;
+    renderTagFilter(tags, data);
+
+    const matches = entry => !collectionTag || (entry.tags || []).includes(collectionTag);
+    const newestFirst = entries => entries.sort(([, a], [, b]) => (b.addedAt || 0) - (a.addedAt || 0));
+
+    renderCollectionList('searches-list', 'Keine Suchen gemerkt',
+        newestFirst(Object.entries(searches).filter(([, entry]) => matches(entry))),
+        ([key, entry]) => ({
+            url: siteUrl(key),
+            title: entry.name || key,
+            tags: entry.tags,
+            removeLabel: 'Suche entfernen',
+            remove: () => removeEntry(STORAGE_KEYS.SEARCHES, key)
+        }));
+
+    const listings = {};
+    Object.entries(favorites).forEach(([id, info]) => { listings[id] = { ...info, favorite: true }; });
+    Object.entries(adTags).forEach(([id, info]) => { listings[id] = { ...info, ...listings[id], tags: info.tags }; });
+
+    renderCollectionList('favorites-list', 'Keine Inserate gespeichert',
+        newestFirst(Object.entries(listings).filter(([, entry]) => matches(entry))),
+        ([id, info]) => ({
+            url: siteUrl(info.url || `/s-anzeige/x/${encodeURIComponent(id)}`),
+            title: info.title || `Anzeige ${id}`,
+            favorite: info.favorite,
+            details: [info.price, info.location].filter(Boolean).join(' · '),
+            tags: info.tags,
+            note: notes[id],
+            removeLabel: 'Aus der Sammlung entfernen',
+            remove: async () => {
+                await removeEntry(STORAGE_KEYS.FAVORITES, id);
+                await removeEntry(STORAGE_KEYS.AD_TAGS, id);
+            }
+        }));
+}
+
+async function removeEntry(key, id) {
+    const data = await chrome.storage.local.get(key);
+    const map = data[key] || {};
+    delete map[id];
+    await chrome.storage.local.set({ [key]: map });
+}
+
+function renderTagFilter(tags, data) {
+    const row = document.getElementById('tag-filter');
+    row.hidden = tags.length === 0;
+    const chips = [null, ...tags].map(name => {
+        const chip = name ? kaTagChip(name, 'button') : document.createElement('button');
+        if (!name) {
+            chip.className = 'ka-tag ka-tag-all';
+            chip.textContent = 'Alle';
+        }
+        chip.type = 'button';
+        chip.setAttribute('aria-pressed', String(name === collectionTag));
+        chip.onclick = () => {
+            collectionTag = name;
+            renderCollection(data);
+        };
+        return chip;
+    });
+    row.replaceChildren(...chips);
+
+    const deleteBtn = document.getElementById('delete-tag');
+    deleteBtn.hidden = !collectionTag;
+    deleteBtn.textContent = collectionTag ? `Tag „${collectionTag}“ löschen` : '';
+    deleteBtn.onclick = () => kaArmConfirm(deleteBtn, {
+        label: 'Tag löschen',
+        onConfirm: () => deleteTag(collectionTag)
+    });
+}
+
+// Removes the tag everywhere; listings and searches themselves stay.
+async function deleteTag(name) {
+    const data = await chrome.storage.local.get([STORAGE_KEYS.TAGS, STORAGE_KEYS.AD_TAGS, STORAGE_KEYS.SEARCHES]);
+    const without = list => (list || []).filter(tag => tag !== name);
+    const adTags = data[STORAGE_KEYS.AD_TAGS] || {};
+    Object.entries(adTags).forEach(([id, entry]) => {
+        entry.tags = without(entry.tags);
+        if (entry.tags.length === 0) delete adTags[id];
+    });
+    const searches = data[STORAGE_KEYS.SEARCHES] || {};
+    Object.values(searches).forEach(entry => { entry.tags = without(entry.tags); });
+    await chrome.storage.local.set({
+        [STORAGE_KEYS.TAGS]: without(data[STORAGE_KEYS.TAGS]),
+        [STORAGE_KEYS.AD_TAGS]: adTags,
+        [STORAGE_KEYS.SEARCHES]: searches
+    });
+    await updateUI();
+}
+
+function renderCollectionList(listId, emptyText, entries, describe) {
+    const list = document.getElementById(listId);
     list.innerHTML = '';
-    entries.forEach(([id, info]) => {
-        const url = new URL(info.url || `/s-anzeige/x/${encodeURIComponent(id)}`, 'https://www.kleinanzeigen.de');
-        if (url.origin !== 'https://www.kleinanzeigen.de') return; // never link anywhere else
-
-        const title = info.title || `Anzeige ${id}`;
-        const details = [info.price, info.location].filter(Boolean).join(' · ');
+    entries.map(describe).filter(entry => entry.url).forEach(entry => {
         const item = document.createElement('div');
         item.className = 'list-item';
         item.innerHTML = `
             <div class="favorite-text">
-                <a class="list-item-title hidden-ad-link" href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(title)}">${escapeHtml(title)}</a>
-                ${details ? `<div class="template-details">${escapeHtml(details)}</div>` : ''}
-                ${notes[id] ? '<div class="favorite-note ka-md"></div>' : ''}
+                <a class="list-item-title hidden-ad-link" href="${escapeHtml(entry.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(entry.title)}">${entry.favorite ? kaIcon('heart', 12, 'favorite-mark') : ''}${escapeHtml(entry.title)}</a>
+                ${entry.details ? `<div class="template-details">${escapeHtml(entry.details)}</div>` : ''}
             </div>
-            <button class="btn-icon remove-favorite-btn" data-id="${escapeHtml(id)}" title="Favorit entfernen" aria-label="Favorit entfernen">${ICON_TRASH}</button>
+            <button class="btn-icon remove-entry-btn" title="${escapeHtml(entry.removeLabel)}" aria-label="${escapeHtml(entry.removeLabel)}">${ICON_TRASH}</button>
         `;
-        item.querySelector('.favorite-note')?.append(kaRenderMarkdown(notes[id]));
-        list.appendChild(item);
-    });
-
-    list.querySelectorAll('.remove-favorite-btn').forEach(btn => {
-        btn.onclick = () => kaArmConfirm(btn, {
-            label: 'Favorit entfernen',
+        const text = item.querySelector('.favorite-text');
+        if (entry.tags?.length) {
+            const row = document.createElement('div');
+            row.className = 'ka-tag-row';
+            row.append(...entry.tags.map(name => kaTagChip(name)));
+            text.append(row);
+        }
+        if (entry.note) {
+            const note = document.createElement('div');
+            note.className = 'favorite-note ka-md';
+            note.append(kaRenderMarkdown(entry.note));
+            text.append(note);
+        }
+        const removeBtn = item.querySelector('.remove-entry-btn');
+        removeBtn.onclick = () => kaArmConfirm(removeBtn, {
+            label: entry.removeLabel,
             onConfirm: async () => {
-                const data = await chrome.storage.local.get(STORAGE_KEYS.FAVORITES);
-                const remaining = data[STORAGE_KEYS.FAVORITES] || {};
-                delete remaining[btn.dataset.id];
-                await chrome.storage.local.set({ [STORAGE_KEYS.FAVORITES]: remaining });
+                await entry.remove();
                 await updateUI();
             }
         });
+        list.appendChild(item);
     });
+    if (!list.children.length) {
+        list.innerHTML = `<div class="empty-state">${escapeHtml(emptyText)}</div>`;
+    }
 }
 
 // 7. Templates List rendering

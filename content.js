@@ -12,7 +12,10 @@ const STORAGE_KEYS = {
     NOTES: 'ka_notes',
     HIDDEN_META: 'ka_hidden_meta',
     FAVORITES: 'ka_favorites',
-    CONTACT_DRAFT: 'ka_contact_draft'
+    CONTACT_DRAFT: 'ka_contact_draft',
+    TAGS: 'ka_tags',
+    AD_TAGS: 'ka_ad_tags',
+    SEARCHES: 'ka_searches'
 };
 
 const DEFAULT_SETTINGS = {
@@ -27,6 +30,7 @@ const DEFAULT_SETTINGS = {
     enableNotes: true,
     enableFavorites: true,
     enableCardMessages: true,
+    enableTags: true,
     enableInfiniteScroll: true,
     hideNearbyResults: false,
     showSellerRating: false,
@@ -48,6 +52,9 @@ let seenAds = [];
 let templates = [];
 let notes = {};
 let favorites = {};
+let tagNames = [];
+let adTags = {};
+let savedSearches = {};
 
 // One request per ad detail page, shared by the hover slideshow and the seller rating queue.
 // Detail pages are large (~1.7 MB), so each one is fetched at most once per page view.
@@ -81,6 +88,9 @@ async function init() {
             STORAGE_KEYS.TEMPLATES,
             STORAGE_KEYS.NOTES,
             STORAGE_KEYS.FAVORITES,
+            STORAGE_KEYS.TAGS,
+            STORAGE_KEYS.AD_TAGS,
+            STORAGE_KEYS.SEARCHES,
             'extensionEnabled'
         ]);
         
@@ -99,6 +109,9 @@ async function init() {
         templates = data[STORAGE_KEYS.TEMPLATES] || [];
         notes = data[STORAGE_KEYS.NOTES] || {};
         favorites = data[STORAGE_KEYS.FAVORITES] || {};
+        tagNames = data[STORAGE_KEYS.TAGS] || [];
+        adTags = data[STORAGE_KEYS.AD_TAGS] || {};
+        savedSearches = data[STORAGE_KEYS.SEARCHES] || {};
         
         console.log("KA Plus: Settings loaded successfully:", settings);
         
@@ -1117,6 +1130,14 @@ function injectDetailActions(adId, mapLink) {
         grid.appendChild(templateBtn);
 
         actionsDiv.appendChild(grid);
+        if (settings.enableTags) {
+            const tagBox = document.createElement('div');
+            tagBox.className = 'ka-detail-tags';
+            tagBox.appendChild(kaBuildTagPicker(
+                () => kaTagsOfAd(adId),
+                tags => kaSetAdTags(adId, kaReadDetailInfo, tags)));
+            actionsDiv.appendChild(tagBox);
+        }
 
         // Below Kleinanzeigen's own buttons ("Nachricht schreiben", "Anzeige teilen"), as a
         // sibling of their islands so the page's re-rendering does not remove it.
@@ -1155,11 +1176,8 @@ function injectNotesArea(adId) {
     noteSec.dataset.kaAdId = adId;
     const heading = document.createElement('h3');
     kaSetIconLabel(heading, 'pencil', 'Eigene Notizen', 16);
-    const preview = document.createElement('div');
-    preview.className = 'ka-list-note ka-note-preview';
-    const showPreview = () => kaRenderNote(preview, notes[adId] || '');
-    noteSec.append(heading, ...kaBuildNoteEditor(adId, showPreview), preview);
-    showPreview();
+    noteSec.kaEditor = kaCreateNoteEditor(adId);
+    noteSec.append(heading, noteSec.kaEditor.element);
 
     // Outside the re-rendered seller box when possible, so the note field is not wiped.
     const island = parent.closest('astro-island');
@@ -1540,6 +1558,7 @@ function injectExporterButton() {
 
     btnContainer.appendChild(btn);
     listHeader.parentNode.insertBefore(btnContainer, listHeader);
+    kaInjectSearchButton(btnContainer);
 }
 
 function exportSearchResults() {
