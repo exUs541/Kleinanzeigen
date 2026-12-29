@@ -481,6 +481,7 @@ function renderHiddenList(hiddenIds, meta) {
 
 // Collection: saved searches and listings (watch list and tagged ones), filtered by tag.
 let collectionTag = null;
+let tagNames = []; // all known tags, used by the tag picker (tags.js)
 
 // Only links to kleinanzeigen.de are offered.
 function siteUrl(path) {
@@ -494,8 +495,10 @@ function renderCollection(data) {
     const notes = data[STORAGE_KEYS.NOTES] || {};
     const searches = data[STORAGE_KEYS.SEARCHES] || {};
     const tags = data[STORAGE_KEYS.TAGS] || [];
+    tagNames = tags;
     if (!tags.includes(collectionTag)) collectionTag = null;
     renderTagFilter(tags, data);
+    renderTagManager(data);
 
     const matches = entry => !collectionTag || (entry.tags || []).includes(collectionTag);
     const newestFirst = entries => entries.sort(([, a], [, b]) => (b.addedAt || 0) - (a.addedAt || 0));
@@ -507,7 +510,12 @@ function renderCollection(data) {
             title: entry.name || key,
             tags: entry.tags,
             removeLabel: 'Suche entfernen',
-            remove: () => removeEntry(STORAGE_KEYS.SEARCHES, key)
+            remove: () => removeEntry(STORAGE_KEYS.SEARCHES, key),
+            editor: {
+                name: entry.name || '',
+                saveName: name => setEntry(STORAGE_KEYS.SEARCHES, key, Object.assign(entry, { name })),
+                saveTags: tags => setEntry(STORAGE_KEYS.SEARCHES, key, Object.assign(entry, { tags }))
+            }
         }));
 
     const listings = {};
@@ -525,15 +533,27 @@ function renderCollection(data) {
             note: notes[id],
             // Watch list entries are removed on Kleinanzeigen; only the tags live here.
             removeLabel: info.tags ? 'Tags entfernen' : '',
-            remove: () => removeEntry(STORAGE_KEYS.AD_TAGS, id)
+            remove: () => removeEntry(STORAGE_KEYS.AD_TAGS, id),
+            editor: {
+                saveTags: tags => setEntry(STORAGE_KEYS.AD_TAGS, id, tags.length ? {
+                    title: info.title, url: info.url, price: info.price, location: info.location,
+                    addedAt: info.addedAt || Date.now(), tags
+                } : null)
+            }
         }));
 }
 
-async function removeEntry(key, id) {
+// Stores one entry of a map in storage; without a value the entry is removed.
+async function setEntry(key, id, value) {
     const data = await chrome.storage.local.get(key);
     const map = data[key] || {};
-    delete map[id];
+    if (value) map[id] = value;
+    else delete map[id];
     await chrome.storage.local.set({ [key]: map });
+}
+
+function removeEntry(key, id) {
+    return setEntry(key, id, null);
 }
 
 function renderTagFilter(tags, data) {
@@ -554,33 +574,6 @@ function renderTagFilter(tags, data) {
         return chip;
     });
     row.replaceChildren(...chips);
-
-    const deleteBtn = document.getElementById('delete-tag');
-    deleteBtn.hidden = !collectionTag;
-    deleteBtn.textContent = collectionTag ? `Tag „${collectionTag}“ löschen` : '';
-    deleteBtn.onclick = () => kaArmConfirm(deleteBtn, {
-        label: 'Tag löschen',
-        onConfirm: () => deleteTag(collectionTag)
-    });
-}
-
-// Removes the tag everywhere; listings and searches themselves stay.
-async function deleteTag(name) {
-    const data = await chrome.storage.local.get([STORAGE_KEYS.TAGS, STORAGE_KEYS.AD_TAGS, STORAGE_KEYS.SEARCHES]);
-    const without = list => (list || []).filter(tag => tag !== name);
-    const adTags = data[STORAGE_KEYS.AD_TAGS] || {};
-    Object.entries(adTags).forEach(([id, entry]) => {
-        entry.tags = without(entry.tags);
-        if (entry.tags.length === 0) delete adTags[id];
-    });
-    const searches = data[STORAGE_KEYS.SEARCHES] || {};
-    Object.values(searches).forEach(entry => { entry.tags = without(entry.tags); });
-    await chrome.storage.local.set({
-        [STORAGE_KEYS.TAGS]: without(data[STORAGE_KEYS.TAGS]),
-        [STORAGE_KEYS.AD_TAGS]: adTags,
-        [STORAGE_KEYS.SEARCHES]: searches
-    });
-    await updateUI();
 }
 
 function renderCollectionList(listId, emptyText, entries, describe) {
@@ -609,6 +602,7 @@ function renderCollectionList(listId, emptyText, entries, describe) {
             note.append(kaRenderMarkdown(entry.note));
             text.append(note);
         }
+        if (entry.editor) addEntryEditor(item, entry);
         const removeBtn = item.querySelector('.remove-entry-btn');
         if (removeBtn) removeBtn.onclick = () => kaArmConfirm(removeBtn, {
             label: entry.removeLabel,

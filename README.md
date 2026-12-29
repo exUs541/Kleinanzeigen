@@ -86,6 +86,7 @@ The extension runs straight from this folder, there is no build step.
 | `tags.js` | tags and saved searches |
 | `card-actions.js` | buttons on result cards, notes and message draft |
 | `watchlist.js` | Kleinanzeigen's watch list |
+| `popup-tags.js` | tag manager and entry editor in the popup |
 | `popup.html`, `popup.js`, `popup.css` | settings popup |
 | `icons/` | extension icons |
 | `tests/` | `node tests/test_js.js` runs `content.js` against a mocked browser |

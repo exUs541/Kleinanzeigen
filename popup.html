@@ -234,7 +234,8 @@
         <!-- Collection -->
         <section id="tab-favorites" class="tab-content" role="tabpanel">
             <div id="tag-filter" class="ka-tag-row tag-filter" hidden></div>
-            <button id="delete-tag" class="link-btn" hidden></button>
+            <button type="button" id="manage-tags" class="link-btn manage-tags" aria-expanded="false">Tags verwalten</button>
+            <div id="tag-manager" class="tag-manager" hidden></div>
             <h2 class="caption">Gemerkte Suchen</h2>
             <div id="searches-list" class="list-container">
                 <div class="empty-state">Keine Suchen gemerkt</div>
@@ -294,6 +295,7 @@
     <script src="inline-confirm.js"></script>
     <script src="note-markdown.js"></script>
     <script src="tags.js"></script>
+    <script src="popup-tags.js"></script>
     <script src="popup.js"></script>
 </body>
 </html>

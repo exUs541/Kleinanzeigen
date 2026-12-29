@@ -85,6 +85,36 @@ function kaBuildTagPicker(getSelected, setSelected) {
     return picker;
 }
 
+/* ---------- Changing tags everywhere ---------- */
+
+// Applies a change to every list of tags: the known tags, the listings and the searches.
+async function kaRewriteTags(change) {
+    const data = await chrome.storage.local.get([STORAGE_KEYS.TAGS, STORAGE_KEYS.AD_TAGS, STORAGE_KEYS.SEARCHES]);
+    const rewrite = list => [...new Set(change(list || []))];
+    const listings = data[STORAGE_KEYS.AD_TAGS] || {};
+    Object.entries(listings).forEach(([adId, entry]) => {
+        entry.tags = rewrite(entry.tags);
+        if (entry.tags.length === 0) delete listings[adId];
+    });
+    const searches = data[STORAGE_KEYS.SEARCHES] || {};
+    Object.values(searches).forEach(entry => { entry.tags = rewrite(entry.tags); });
+    tagNames = rewrite(data[STORAGE_KEYS.TAGS]);
+    await chrome.storage.local.set({
+        [STORAGE_KEYS.TAGS]: tagNames,
+        [STORAGE_KEYS.AD_TAGS]: listings,
+        [STORAGE_KEYS.SEARCHES]: searches
+    });
+}
+
+// Renaming to a tag that already exists merges the two.
+function kaRenameTag(from, to) {
+    return kaRewriteTags(list => list.map(tag => (tag === from ? to : tag)));
+}
+
+function kaDeleteTag(name) {
+    return kaRewriteTags(list => list.filter(tag => tag !== name));
+}
+
 /* ---------- Listings ---------- */
 
 function kaTagsOfAd(adId) {
