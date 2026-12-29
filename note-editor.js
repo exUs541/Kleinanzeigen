@@ -208,6 +208,41 @@ function kaCreateNoteEditor(adId, onSaved = () => {}, extra = null) {
         for (let c = 0; c < table.rows[0].cells.length; c += 1) row.append(newCell('td'));
         return row;
     };
+    const removeTable = table => {
+        const next = table.nextElementSibling;
+        table.remove();
+        placeCaret(next || area, !next);
+    };
+    // Row and column of the caret's cell; removing the last one removes the table.
+    const removeRow = table => {
+        const cell = closest('td, th');
+        if (!cell) return;
+        if (table.rows.length === 1) return removeTable(table);
+        const index = cell.parentElement.rowIndex;
+        const column = cell.cellIndex;
+        table.deleteRow(index);
+        // The first row is the header, so the row that moves up takes over that role.
+        if (index === 0) {
+            Array.from(table.rows[0].cells).forEach(old => {
+                const head = document.createElement('th');
+                head.append(...old.childNodes);
+                old.replaceWith(head);
+            });
+        }
+        const row = table.rows[Math.min(index, table.rows.length - 1)];
+        placeCaret(row.cells[Math.min(column, row.cells.length - 1)], false);
+    };
+    const removeColumn = table => {
+        const cell = closest('td, th');
+        if (!cell) return;
+        if (table.rows[0].cells.length === 1) return removeTable(table);
+        const column = cell.cellIndex;
+        const row = cell.parentElement;
+        Array.from(table.rows).forEach(each => {
+            if (column < each.cells.length) each.deleteCell(column);
+        });
+        placeCaret(row.cells[Math.min(column, row.cells.length - 1)], false);
+    };
     const tableTools = document.createElement('span');
     tableTools.className = 'ka-table-tools';
     tableTools.hidden = true;
@@ -229,13 +264,11 @@ function kaCreateNoteEditor(adId, onSaved = () => {}, extra = null) {
     };
     tableTools.append(
         tableButton('Zeile +', addRow),
+        tableButton('Zeile −', removeRow),
         tableButton('Spalte +', table => Array.from(table.rows)
             .forEach((row, index) => row.append(newCell(index === 0 ? 'th' : 'td')))),
-        tableButton('Tabelle löschen', table => {
-            const next = table.nextElementSibling;
-            table.remove();
-            placeCaret(next || area, !next);
-        })
+        tableButton('Spalte −', removeColumn),
+        tableButton('Tabelle löschen', removeTable)
     );
 
     /* ----- checklist ----- */
