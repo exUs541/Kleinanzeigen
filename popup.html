@@ -133,16 +133,70 @@
                     <input type="checkbox" id="opt-enable-notes" role="switch">
                     <span class="toggle-slider"></span>
                 </label>
-                <label class="toggle-container" title="Geöffnete Anzeigen merken und in der Liste als gesehen kennzeichnen.">
-                    <span class="toggle-label">Gesehene Anzeigen markieren <span class="new-tag" data-feature="markSeenAds" hidden>Neu</span></span>
-                    <input type="checkbox" id="opt-mark-seen" role="switch">
-                    <span class="toggle-slider"></span>
-                </label>
-                <label class="toggle-container" title="Favoriten werden in der Liste hervorgehoben und im Tab &quot;Favoriten&quot; gesammelt.">
-                    <span class="toggle-label">Favoriten <span class="new-tag" data-feature="enableFavorites" hidden>Neu</span></span>
-                    <input type="checkbox" id="opt-enable-favorites" role="switch">
-                    <span class="toggle-slider"></span>
-                </label>
+                <div class="setting-with-look">
+                    <label class="toggle-container" title="Geöffnete Anzeigen merken und in der Liste als gesehen kennzeichnen.">
+                        <span class="toggle-label">Gesehene Anzeigen markieren <span class="new-tag" data-feature="markSeenAds" hidden>Neu</span></span>
+                        <input type="checkbox" id="opt-mark-seen" role="switch">
+                        <span class="toggle-slider"></span>
+                    </label>
+                    <details class="look-panel">
+                        <summary>Aussehen anpassen</summary>
+                        <div class="look-preview" data-preview="seen" aria-hidden="true">
+                            <span class="preview-thumb"></span>
+                            <span class="preview-body">
+                                <span class="preview-title"><span class="preview-badge">Gesehen</span>Beispielanzeige</span>
+                                <span class="preview-price">25 €</span>
+                            </span>
+                        </div>
+                        <fieldset id="seen-look" class="form-group look-fields" aria-label="So sieht „Gesehen“ aus">
+                            <div class="rating-options">
+                                <label class="rating-option"><input type="checkbox" data-look="seenLabel">Schild „Gesehen“</label>
+                                <label class="rating-option"><input type="checkbox" data-look="seenDim">Ausgrauen</label>
+                            </div>
+                            <div class="swatches" role="radiogroup" aria-label="Farbe">
+                                <label class="swatch" style="--swatch: #85b014" title="Hellgrün"><input type="radio" name="seenColor" value="#85b014" aria-label="Hellgrün"></label>
+                                <label class="swatch" style="--swatch: #e11d48" title="Rot"><input type="radio" name="seenColor" value="#e11d48" aria-label="Rot"></label>
+                                <label class="swatch" style="--swatch: #ea580c" title="Orange"><input type="radio" name="seenColor" value="#ea580c" aria-label="Orange"></label>
+                                <label class="swatch" style="--swatch: #ca8a04" title="Gelb"><input type="radio" name="seenColor" value="#ca8a04" aria-label="Gelb"></label>
+                                <label class="swatch" style="--swatch: #65a30d" title="Grün"><input type="radio" name="seenColor" value="#65a30d" aria-label="Grün"></label>
+                                <label class="swatch" style="--swatch: #2563eb" title="Blau"><input type="radio" name="seenColor" value="#2563eb" aria-label="Blau"></label>
+                                <label class="swatch" style="--swatch: #7c3aed" title="Violett"><input type="radio" name="seenColor" value="#7c3aed" aria-label="Violett"></label>
+                            </div>
+                        </fieldset>
+                    </details>
+                </div>
+                <div class="setting-with-look">
+                    <label class="toggle-container" title="Favoriten werden in der Liste hervorgehoben und im Tab &quot;Favoriten&quot; gesammelt.">
+                        <span class="toggle-label">Favoriten <span class="new-tag" data-feature="enableFavorites" hidden>Neu</span></span>
+                        <input type="checkbox" id="opt-enable-favorites" role="switch">
+                        <span class="toggle-slider"></span>
+                    </label>
+                    <details class="look-panel">
+                        <summary>Aussehen anpassen</summary>
+                        <div class="look-preview" data-preview="favorite" aria-hidden="true">
+                            <span class="preview-thumb"></span>
+                            <span class="preview-body">
+                                <span class="preview-title"><span class="preview-badge"></span>Beispielanzeige</span>
+                                <span class="preview-price">25 €</span>
+                                <span class="preview-heart"></span>
+                            </span>
+                        </div>
+                        <fieldset id="favorite-look" class="form-group look-fields" aria-label="So sehen Favoriten aus">
+                            <div class="rating-options">
+                                <label class="rating-option"><input type="checkbox" data-look="favoriteFrame">Farbiger Rahmen</label>
+                                <label class="rating-option"><input type="checkbox" data-look="favoriteBadge">Schild „Favorit“</label>
+                            </div>
+                            <div class="swatches" role="radiogroup" aria-label="Farbe">
+                                <label class="swatch" style="--swatch: #e11d48" title="Rot"><input type="radio" name="favoriteColor" value="#e11d48" aria-label="Rot"></label>
+                                <label class="swatch" style="--swatch: #ea580c" title="Orange"><input type="radio" name="favoriteColor" value="#ea580c" aria-label="Orange"></label>
+                                <label class="swatch" style="--swatch: #ca8a04" title="Gelb"><input type="radio" name="favoriteColor" value="#ca8a04" aria-label="Gelb"></label>
+                                <label class="swatch" style="--swatch: #65a30d" title="Grün"><input type="radio" name="favoriteColor" value="#65a30d" aria-label="Grün"></label>
+                                <label class="swatch" style="--swatch: #2563eb" title="Blau"><input type="radio" name="favoriteColor" value="#2563eb" aria-label="Blau"></label>
+                                <label class="swatch" style="--swatch: #7c3aed" title="Violett"><input type="radio" name="favoriteColor" value="#7c3aed" aria-label="Violett"></label>
+                            </div>
+                        </fieldset>
+                    </details>
+                </div>
                 <label class="toggle-container" title="Nachricht direkt in der Trefferliste schreiben.">
                     <span class="toggle-label">Anschreiben aus der Liste <span class="new-tag" data-feature="enableCardMessages" hidden>Neu</span></span>
                     <input type="checkbox" id="opt-card-messages" role="switch">
@@ -160,42 +214,6 @@
                 </label>
             </div>
 
-            <details class="look-panel">
-                <summary>So sieht „Gesehen“ aus</summary>
-                <fieldset id="seen-look" class="form-group look-fields" aria-label="So sieht „Gesehen“ aus">
-                    <div class="rating-options">
-                        <label class="rating-option"><input type="checkbox" data-look="seenLabel">Schild „Gesehen“</label>
-                        <label class="rating-option"><input type="checkbox" data-look="seenDim">Ausgrauen</label>
-                    </div>
-                    <div class="swatches" role="radiogroup" aria-label="Farbe">
-                        <label class="swatch" style="--swatch: #85b014" title="Hellgrün"><input type="radio" name="seenColor" value="#85b014" aria-label="Hellgrün"></label>
-                        <label class="swatch" style="--swatch: #e11d48" title="Rot"><input type="radio" name="seenColor" value="#e11d48" aria-label="Rot"></label>
-                        <label class="swatch" style="--swatch: #ea580c" title="Orange"><input type="radio" name="seenColor" value="#ea580c" aria-label="Orange"></label>
-                        <label class="swatch" style="--swatch: #ca8a04" title="Gelb"><input type="radio" name="seenColor" value="#ca8a04" aria-label="Gelb"></label>
-                        <label class="swatch" style="--swatch: #65a30d" title="Grün"><input type="radio" name="seenColor" value="#65a30d" aria-label="Grün"></label>
-                        <label class="swatch" style="--swatch: #2563eb" title="Blau"><input type="radio" name="seenColor" value="#2563eb" aria-label="Blau"></label>
-                        <label class="swatch" style="--swatch: #7c3aed" title="Violett"><input type="radio" name="seenColor" value="#7c3aed" aria-label="Violett"></label>
-                    </div>
-                </fieldset>
-            </details>
-            <details class="look-panel">
-                <summary>So sehen Favoriten aus</summary>
-                <fieldset id="favorite-look" class="form-group look-fields" aria-label="So sehen Favoriten aus">
-                    <div class="rating-options">
-                        <label class="rating-option"><input type="checkbox" data-look="favoriteFrame">Farbiger Rahmen</label>
-                        <label class="rating-option"><input type="checkbox" data-look="favoriteBadge">Schild „Favorit“</label>
-                    </div>
-                    <div class="swatches" role="radiogroup" aria-label="Farbe">
-                        <label class="swatch" style="--swatch: #e11d48" title="Rot"><input type="radio" name="favoriteColor" value="#e11d48" aria-label="Rot"></label>
-                        <label class="swatch" style="--swatch: #ea580c" title="Orange"><input type="radio" name="favoriteColor" value="#ea580c" aria-label="Orange"></label>
-                        <label class="swatch" style="--swatch: #ca8a04" title="Gelb"><input type="radio" name="favoriteColor" value="#ca8a04" aria-label="Gelb"></label>
-                        <label class="swatch" style="--swatch: #65a30d" title="Grün"><input type="radio" name="favoriteColor" value="#65a30d" aria-label="Grün"></label>
-                        <label class="swatch" style="--swatch: #2563eb" title="Blau"><input type="radio" name="favoriteColor" value="#2563eb" aria-label="Blau"></label>
-                        <label class="swatch" style="--swatch: #7c3aed" title="Violett"><input type="radio" name="favoriteColor" value="#7c3aed" aria-label="Violett"></label>
-                    </div>
-                    <p class="help">Das ausgefüllte Herz am Button bleibt immer.</p>
-                </fieldset>
-            </details>
 
             <div class="stats-mini">
                 <div class="mini-stat">

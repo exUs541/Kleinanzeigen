@@ -556,6 +556,7 @@ html:not(.ka-no-fav-frame) article[data-adid].ka-favorite, html:not(.ka-no-fav-f
 }
 
 html.ka-no-fav-badge .ka-favorite-badge { display: none; }
+.ka-action[hidden], .ka-card-actions[hidden], .ka-detail-btn[hidden] { display: none; }
 
 .ka-favorite-badge {
     display: inline-flex;

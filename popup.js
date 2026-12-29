@@ -177,14 +177,32 @@ function renderRatingFilterState() {
     fields.disabled = !on;
 }
 
-// The look of a marker can only be chosen while the marker is switched on.
+// The look of a marker can only be chosen while the marker is switched on. The preview shows
+// what a listing with that marker looks like right now.
 function renderLookState() {
-    [['seen-look', 'opt-mark-seen'], ['favorite-look', 'opt-enable-favorites']].forEach(([fieldsId, toggleId]) => {
-        const off = !document.getElementById(toggleId).checked;
-        const fields = document.getElementById(fieldsId);
-        fields.classList.toggle('is-disabled', off);
-        fields.disabled = off;
+    const seenOn = document.getElementById('opt-mark-seen').checked;
+    const favoriteOn = document.getElementById('opt-enable-favorites').checked;
+    [['seen-look', seenOn], ['favorite-look', favoriteOn]].forEach(([id, on]) => {
+        const fields = document.getElementById(id);
+        fields.classList.toggle('is-disabled', !on);
+        fields.disabled = !on;
     });
+
+    const look = currentSettings;
+    const seen = document.querySelector('[data-preview="seen"]');
+    seen.style.setProperty('--preview-color', look.seenColor);
+    seen.classList.toggle('is-dimmed', seenOn && look.seenDim);
+    seen.querySelector('.preview-badge').hidden = !(seenOn && look.seenLabel);
+
+    const favorite = document.querySelector('[data-preview="favorite"]');
+    favorite.style.setProperty('--preview-color', look.favoriteColor);
+    favorite.classList.toggle('is-framed', favoriteOn && look.favoriteFrame);
+    const badge = favorite.querySelector('.preview-badge');
+    kaSetIconLabel(badge, 'heart', 'Favorit', 10);
+    badge.hidden = !(favoriteOn && look.favoriteBadge);
+    const heart = favorite.querySelector('.preview-heart');
+    kaSetIconLabel(heart, 'heart', 'Favorit', 11);
+    heart.hidden = !favoriteOn;
 }
 
 // Filling pages only works without infinite scroll (that list has no pages to fill).
@@ -308,12 +326,14 @@ function bindSettingsControls() {
     document.querySelectorAll('input[data-look]').forEach(input => {
         input.onchange = async () => {
             currentSettings[input.dataset.look] = input.checked;
+            renderLookState();
             await saveSettings();
         };
     });
     document.querySelectorAll('.swatch input').forEach(input => {
         input.onchange = async () => {
             currentSettings[input.name] = input.value;
+            renderLookState();
             await saveSettings();
         };
     });

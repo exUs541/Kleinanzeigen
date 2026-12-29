@@ -131,7 +131,37 @@ async function init() {
     }
 }
 
-// Styles read these root classes and colours, so a change in the popup shows without a reload.
+// Settings of the seen and favorite markers take effect in open tabs; all others need a reload.
+const LIVE_SETTINGS = ['markSeenAds', 'seenLabel', 'seenDim', 'seenColor',
+    'enableFavorites', 'favoriteFrame', 'favoriteBadge', 'favoriteColor'];
+
+function applyLiveSettings(next) {
+    LIVE_SETTINGS.forEach(key => { settings[key] = next[key]; });
+    applyAppearance(settings);
+    document.querySelectorAll('article[data-ka-processed]:not([data-ka-watch])').forEach(ad => {
+        const adId = getAdId(ad);
+        if (adId) refreshSeenMarker(ad, adId);
+    });
+    kaRefreshAll();
+}
+
+// Puts the "Gesehen" marker on a card or takes it off again. Safe to call repeatedly.
+function refreshSeenMarker(ad, adId) {
+    const seen = settings.markSeenAds && seenAds.includes(adId);
+    ad.classList.toggle('ka-seen', seen);
+    const titleContainer = ad.querySelector('.aditem-main--middle--title-container') || ad.querySelector('h2') || ad.querySelector('h3');
+    const indicator = titleContainer?.querySelector('.ka-seen-indicator');
+    if (!seen) {
+        indicator?.remove();
+    } else if (titleContainer && !indicator) {
+        const marker = document.createElement('span');
+        marker.className = 'ka-seen-indicator';
+        marker.innerText = 'Gesehen';
+        titleContainer.prepend(marker);
+    }
+}
+
+// Styles read these root classes and colours.
 function applyAppearance(look) {
     const root = document.documentElement;
     root.classList.toggle('ka-no-seen-label', !look.seenLabel);
@@ -369,16 +399,7 @@ function handleAdLists() {
         }
 
         // 5. Mark Seen Ads
-        if (settings.markSeenAds && seenAds.includes(adId)) {
-            ad.classList.add('ka-seen');
-            const titleContainer = ad.querySelector('.aditem-main--middle--title-container') || ad.querySelector('h2') || ad.querySelector('h3');
-            if (titleContainer && !titleContainer.querySelector('.ka-seen-indicator')) {
-                const indicator = document.createElement('span');
-                indicator.className = 'ka-seen-indicator';
-                indicator.innerText = 'Gesehen';
-                titleContainer.prepend(indicator);
-            }
-        }
+        refreshSeenMarker(ad, adId);
 
         // 6. Map Link: the location itself opens Google Maps
         if (settings.enableMaps) {
@@ -1158,7 +1179,9 @@ function injectDetailActions(adId, mapLink) {
         downloadBtn.dataset.kaIcon = 'download';
         downloadBtn.onclick = () => triggerImageDownloads(adId, downloadBtn);
         grid.appendChild(downloadBtn);
-        if (settings.enableFavorites) grid.prepend(kaBuildDetailFavoriteButton(adId));
+        const favoriteBtn = kaBuildDetailFavoriteButton(adId);
+        favoriteBtn.hidden = !settings.enableFavorites;
+        grid.prepend(favoriteBtn);
 
         if (mapLink) grid.appendChild(buildMapButton(mapLink));
 
@@ -2181,7 +2204,7 @@ function showSwitchBanner(isOn) {
 
 chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && isInitialized && changes[STORAGE_KEYS.SETTINGS]) {
-        applyAppearance({ ...DEFAULT_SETTINGS, ...changes[STORAGE_KEYS.SETTINGS].newValue });
+        applyLiveSettings({ ...DEFAULT_SETTINGS, ...changes[STORAGE_KEYS.SETTINGS].newValue });
     }
     if (area === 'local' && changes.extensionEnabled) {
         showSwitchBanner(changes.extensionEnabled.newValue !== false);

@@ -120,16 +120,15 @@ function kaRenderCardActions(ad, adId) {
     bar.className = 'ka-card-actions';
     kaIsolate(bar);
 
-    if (settings.enableFavorites) {
-        const favoriteBtn = document.createElement('button');
-        favoriteBtn.type = 'button';
-        favoriteBtn.className = 'ka-action ka-action-favorite';
-        favoriteBtn.addEventListener('click', e => {
-            e.preventDefault();
-            kaToggleFavorite(adId, () => kaReadCardInfo(ad));
-        });
-        bar.appendChild(favoriteBtn);
-    }
+    // Always built; kaRefreshCard hides it while favorites are switched off.
+    const favoriteBtn = document.createElement('button');
+    favoriteBtn.type = 'button';
+    favoriteBtn.className = 'ka-action ka-action-favorite';
+    favoriteBtn.addEventListener('click', e => {
+        e.preventDefault();
+        kaToggleFavorite(adId, () => kaReadCardInfo(ad));
+    });
+    bar.appendChild(favoriteBtn);
     if (settings.enableNotes) {
         bar.appendChild(kaButton('ka-action ka-action-note', 'pencil', 'Notiz',
             () => kaTogglePanel(ad, 'note', () => kaBuildNotePanel(ad, adId))));
@@ -143,7 +142,7 @@ function kaRenderCardActions(ad, adId) {
         bar.appendChild(kaButton('ka-action ka-action-message', 'message', 'Anschreiben',
             () => kaTogglePanel(ad, 'message', () => kaBuildMessagePanel(adId, url))));
     }
-    if (bar.children.length > 0) column.appendChild(bar);
+    column.appendChild(bar);
     kaRefreshCard(ad, adId);
 }
 
@@ -155,7 +154,11 @@ function kaRefreshCard(ad, adId) {
     const isFavorite = settings.enableFavorites && Boolean(favorites[adId]);
     ad.classList.toggle('ka-favorite', isFavorite);
     const favoriteBtn = bar?.querySelector('.ka-action-favorite');
-    if (favoriteBtn) kaRenderFavoriteButton(favoriteBtn, isFavorite, 14);
+    if (favoriteBtn) {
+        favoriteBtn.hidden = !settings.enableFavorites;
+        kaRenderFavoriteButton(favoriteBtn, isFavorite, 14);
+    }
+    if (bar) bar.hidden = [...bar.children].every(child => child.hidden);
 
     const heading = ad.querySelector('.aditem-main--middle--title-container, h2, h3');
     let badge = heading?.querySelector('.ka-favorite-badge');
@@ -228,8 +231,10 @@ function kaRefreshAll() {
         const adId = getAdId(ad);
         if (adId) kaRefreshCard(ad, adId);
     });
-    document.querySelectorAll('.ka-detail-btn-favorite').forEach(btn =>
-        kaRenderFavoriteButton(btn, Boolean(favorites[btn.dataset.kaAdId]), 20));
+    document.querySelectorAll('.ka-detail-btn-favorite').forEach(btn => {
+        btn.hidden = !settings.enableFavorites;
+        kaRenderFavoriteButton(btn, Boolean(favorites[btn.dataset.kaAdId]), 20);
+    });
     document.querySelectorAll('.ka-note-section').forEach(section => {
         const { kaEditor, dataset } = section;
         const text = notes[dataset.kaAdId] || '';
