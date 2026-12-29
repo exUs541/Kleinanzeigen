@@ -79,7 +79,7 @@ body.ext-off .tabs-nav, body.ext-off main, body.ext-off .footer { opacity: .45; 
 /* Tabs */
 .tabs-nav {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, auto);
     gap: 2px;
     padding: 2px;
     margin-bottom: 14px;
@@ -88,7 +88,7 @@ body.ext-off .tabs-nav, body.ext-off main, body.ext-off .footer { opacity: .45; 
     border-radius: var(--radius);
 }
 .tab-btn {
-    padding: 6px 4px;
+    padding: 6px 2px;
     border: 0;
     border-radius: 6px;
     background: transparent;
@@ -181,6 +181,9 @@ textarea:focus, input[type="text"]:focus { outline: none; border-color: var(--ac
 .snippet-item { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 8px; }
 .snippet-input { flex: 1; min-width: 0; }
 
+.favorite-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.favorite-text .template-details { padding: 0; }
+.favorite-note { margin-top: 2px; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
 .empty-state { padding: 16px 12px; text-align: center; color: var(--muted); }
 
 /* Buttons */

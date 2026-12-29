@@ -24,7 +24,9 @@
 - **Hide single listings**: a "Ausblenden" button on every photo hides a listing for good. The list of hidden listings can be cleared in the popup.
 - **Keyword filter for titles**: listings whose title contains words such as "defekt" or "Bastler" are hidden automatically. You edit the word list in the popup.
 - **"Gesehen" marker**: listings you already opened are marked in the list (up to 500 are remembered).
-- **Notes**: write your own note on any listing page; it also shows in the result list under the listing.
+- **Notes**: write your own note directly in the result list or on the listing page; it shows under the listing in the list.
+- **Favorites**: mark listings with a heart in the result list or on the listing page. Favorites are highlighted in the list and collected in the popup. They stay in your browser and are not added to Kleinanzeigen's own watch list.
+- **Message sellers from the list**: write a message (with your reply snippets) on a result card; the listing opens with Kleinanzeigen's message window already filled in, and you send it there.
 - **Price comparison**: search the item on Google Shopping, Geizhals, eBay and Amazon with one click.
 - **Download images**: save all photos of a listing into its own folder (`Kleinanzeigen_<listing ID>`) in your Downloads folder.
 - **Block sellers**: block a seller on the listing page; their listings are hidden afterwards. Manage the list in the popup.
@@ -51,7 +53,7 @@
 
 ## Permissions and privacy
 
-All data (settings, notes, blocked sellers, hidden listings, templates) stays in your browser. The extension sends nothing to a server of the developer; to load further result pages it only requests kleinanzeigen.de itself. Price comparison and the map open the respective site in a new tab when you click. Read the [privacy policy](PRIVACY.md).
+All data (settings, favorites, notes, blocked sellers, hidden listings, templates) stays in your browser. The extension sends nothing to a server of the developer; to load further result pages it only requests kleinanzeigen.de itself. Price comparison and the map open the respective site in a new tab when you click. Read the [privacy policy](PRIVACY.md).
 
 | Permission | Why it is needed |
 |---|---|
@@ -77,6 +79,7 @@ The extension runs straight from this folder, there is no build step.
 | `manifest.json` | extension manifest (Manifest V3) |
 | `background.js` | service worker (image downloads) |
 | `content.js`, `content.css` | everything on kleinanzeigen.de pages |
+| `card-actions.js` | favorites, notes and message draft |
 | `popup.html`, `popup.js`, `popup.css` | settings popup |
 | `icons/` | extension icons |
 | `tests/` | `node tests/test_js.js` runs `content.js` against a mocked browser |

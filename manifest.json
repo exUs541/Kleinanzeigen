@@ -26,6 +26,7 @@
         "icons.js",
         "inline-confirm.js",
         "image-saver.js",
+        "card-actions.js",
         "content.js"
       ],
       "css": [

@@ -553,3 +553,82 @@
 @media (prefers-reduced-motion: reduce) {
     .ka-confirm { animation: none; }
 }
+
+/* Favorites, notes and messages on result cards (card-actions.js) */
+article[data-adid].ka-favorite, .aditem.ka-favorite {
+    opacity: 1;
+    background-color: #fff1f3 !important;
+    box-shadow: inset 0 0 0 2px #e11d48;
+}
+
+.ka-favorite-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 8px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: #e11d48;
+    color: #fff;
+    font-size: 11px;
+    font-weight: bold;
+    text-transform: uppercase;
+    vertical-align: middle;
+}
+
+.ka-favorite-badge .ka-icon, .ka-is-favorite .ka-icon { fill: currentColor; }
+
+.ka-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.ka-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9999px;
+    background: #fff;
+    color: #334155;
+    font: 600 12px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif;
+    cursor: pointer;
+}
+
+.ka-action:hover { background: #f1f5f9; }
+.ka-action:focus-visible { outline: 2px solid #326916; outline-offset: 2px; }
+.ka-action.ka-is-favorite { border-color: #e11d48; background: #ffe4e9; color: #be123c; }
+.ka-action-primary { border-color: #326916; background: #326916; color: #fff; flex-shrink: 0; }
+.ka-action-primary:hover { background: #24500f; }
+
+.ka-list-note { cursor: pointer; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ka-editing-note .ka-list-note { display: none; }
+
+.ka-card-panel { margin-top: 8px; cursor: default; }
+.ka-card-panel .ka-note-textarea { box-sizing: border-box; height: 64px; }
+.ka-panel-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.ka-panel-hint { color: #64748b; font-size: 11px; }
+.ka-panel-snippets { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.ka-panel-snippets .ka-snippet-pill { font-family: inherit; line-height: 1.4; padding: 4px 10px; }
+
+.ka-detail-btn-favorite.ka-is-favorite { border-color: #e11d48; background: #ffe4e9; color: #be123c; }
+
+.ka-draft-fallback {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2147483647;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: #1f2937;
+    color: #fff;
+    font: 14px/1.4 system-ui, sans-serif;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}

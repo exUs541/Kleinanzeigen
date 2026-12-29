@@ -10,7 +10,9 @@ const STORAGE_KEYS = {
     SEEN_ADS: 'ka_seen_ads',
     TEMPLATES: 'ka_templates',
     NOTES: 'ka_notes',
-    HIDDEN_META: 'ka_hidden_meta'
+    HIDDEN_META: 'ka_hidden_meta',
+    FAVORITES: 'ka_favorites',
+    CONTACT_DRAFT: 'ka_contact_draft'
 };
 
 const DEFAULT_SETTINGS = {
@@ -23,6 +25,8 @@ const DEFAULT_SETTINGS = {
     enableMaps: true,
     enablePriceCompare: true,
     enableNotes: true,
+    enableFavorites: true,
+    enableCardMessages: true,
     enableInfiniteScroll: true,
     hideNearbyResults: false,
     showSellerRating: false,
@@ -43,6 +47,7 @@ let hiddenAds = [];
 let seenAds = [];
 let templates = [];
 let notes = {};
+let favorites = {};
 
 // One request per ad detail page, shared by the hover slideshow and the seller rating queue.
 // Detail pages are large (~1.7 MB), so each one is fetched at most once per page view.
@@ -75,6 +80,7 @@ async function init() {
             STORAGE_KEYS.SEEN_ADS,
             STORAGE_KEYS.TEMPLATES,
             STORAGE_KEYS.NOTES,
+            STORAGE_KEYS.FAVORITES,
             'extensionEnabled'
         ]);
         
@@ -92,6 +98,7 @@ async function init() {
         seenAds = data[STORAGE_KEYS.SEEN_ADS] || [];
         templates = data[STORAGE_KEYS.TEMPLATES] || [];
         notes = data[STORAGE_KEYS.NOTES] || {};
+        favorites = data[STORAGE_KEYS.FAVORITES] || {};
         
         console.log("KA Plus: Settings loaded successfully:", settings);
         
@@ -341,10 +348,8 @@ function handleAdLists() {
             watchSellerRating(ad, adId, titleEl?.href);
         }
 
-        // 9. Display Saved Note if present
-        if (settings.enableNotes && notes[adId]) {
-            injectNoteToListing(ad, notes[adId]);
-        }
+        // 9. Favorite, note and message buttons, favorite highlight and saved note
+        kaRenderCardActions(ad, adId);
 
         ad.dataset.kaProcessed = "true";
     });
@@ -612,21 +617,6 @@ function injectListingControls(ad, adId, userId, userName, mapLink) {
     // Without block/map buttons the container would only add an empty gap below every listing.
     if (controls.children.length > 0) {
         mainContent.appendChild(controls);
-    }
-}
-
-function injectNoteToListing(ad, noteText) {
-    // The card is a flex row (image | text). The note belongs below the text column,
-    // not next to it as a third column.
-    const mainContent = ad.querySelector('.aditem-main') || ad.children[1] || ad;
-    if (!mainContent.querySelector('.ka-list-note')) {
-        const noteDiv = document.createElement('div');
-        noteDiv.className = 'ka-list-note';
-        // Notes are user input: always insert them as text, never as HTML.
-        const label = document.createElement('strong');
-        label.textContent = 'Meine Notiz:';
-        noteDiv.append(label, ' ', document.createTextNode(noteText));
-        mainContent.appendChild(noteDiv);
     }
 }
 
@@ -1010,7 +1000,12 @@ function handleAdDetailPage() {
         injectNotesArea(adId);
     }
 
-    // 4. Sparpilot price comparison widget
+    // 4. A message written on a result card is filled into the site's message window
+    if (settings.enableCardMessages) {
+        kaRunContactDraft(adId);
+    }
+
+    // 5. Sparpilot price comparison widget
     if (settings.enablePriceCompare) {
         injectSparpilotWidget();
     }
@@ -1077,7 +1072,7 @@ function injectDetailActions(adId, mapLink) {
     if (existing) {
         const grid = existing.querySelector('.ka-detail-grid');
         if (mapLink && grid && !grid.querySelector('.ka-detail-btn-map')) {
-            grid.insertBefore(buildMapButton(mapLink), grid.children[1] || null);
+            grid.insertBefore(buildMapButton(mapLink), grid.querySelector('.ka-detail-btn-template'));
         }
         return;
     }
@@ -1100,6 +1095,7 @@ function injectDetailActions(adId, mapLink) {
         downloadBtn.dataset.kaIcon = 'download';
         downloadBtn.onclick = () => triggerImageDownloads(adId, downloadBtn);
         grid.appendChild(downloadBtn);
+        if (settings.enableFavorites) grid.prepend(kaBuildDetailFavoriteButton(adId));
 
         if (mapLink) grid.appendChild(buildMapButton(mapLink));
 

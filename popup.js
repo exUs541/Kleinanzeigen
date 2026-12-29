@@ -10,11 +10,13 @@ const STORAGE_KEYS = {
     SEEN_ADS: 'ka_seen_ads',
     TEMPLATES: 'ka_templates',
     NEW_FEATURES_SEEN: 'ka_new_features_seen',
-    HIDDEN_META: 'ka_hidden_meta'
+    HIDDEN_META: 'ka_hidden_meta',
+    FAVORITES: 'ka_favorites',
+    NOTES: 'ka_notes'
 };
 
 // Features that show a "Neu" tag in the popup until the user touches their switch once.
-const NEW_FEATURES = ['hideNearbyResults', 'enableTitleFilter', 'showSellerRating', 'enableRatingFilter', 'fillPages'];
+const NEW_FEATURES = ['hideNearbyResults', 'enableTitleFilter', 'showSellerRating', 'enableRatingFilter', 'fillPages', 'enableFavorites', 'enableCardMessages'];
 
 const DEFAULT_SETTINGS = {
     hideSponsored: true,
@@ -26,6 +28,8 @@ const DEFAULT_SETTINGS = {
     enableMaps: true,
     enablePriceCompare: true,
     enableNotes: true,
+    enableFavorites: true,
+    enableCardMessages: true,
     enableInfiniteScroll: true,
     hideNearbyResults: false,
     showSellerRating: false,
@@ -192,6 +196,8 @@ async function updateUI() {
     document.getElementById('opt-price-compare').checked = currentSettings.enablePriceCompare;
     document.getElementById('opt-enable-notes').checked = currentSettings.enableNotes;
     document.getElementById('opt-infinite-scroll').checked = currentSettings.enableInfiniteScroll;
+    document.getElementById('opt-enable-favorites').checked = currentSettings.enableFavorites;
+    document.getElementById('opt-card-messages').checked = currentSettings.enableCardMessages;
     document.getElementById('opt-fill-pages').checked = currentSettings.fillPages;
     renderFillPagesState();
 
@@ -201,7 +207,9 @@ async function updateUI() {
         STORAGE_KEYS.HIDDEN_ADS,
         STORAGE_KEYS.SEEN_ADS,
         STORAGE_KEYS.TEMPLATES,
-        STORAGE_KEYS.HIDDEN_META
+        STORAGE_KEYS.HIDDEN_META,
+        STORAGE_KEYS.FAVORITES,
+        STORAGE_KEYS.NOTES
     ]);
 
     const blocked = data[STORAGE_KEYS.BLOCKED_USERS] || [];
@@ -216,6 +224,8 @@ async function updateUI() {
     // D. Render Blocked List and hidden listings
     renderBlockedList(blocked);
     renderHiddenList(hidden, data[STORAGE_KEYS.HIDDEN_META] || {});
+
+    renderFavoritesList(data[STORAGE_KEYS.FAVORITES] || {}, data[STORAGE_KEYS.NOTES] || {});
 
     // E. Render Templates List
     renderTemplatesList(templates);
@@ -258,6 +268,8 @@ function bindSettingsControls() {
     bindToggle('opt-enable-maps', 'enableMaps');
     bindToggle('opt-price-compare', 'enablePriceCompare');
     bindToggle('opt-enable-notes', 'enableNotes');
+    bindToggle('opt-enable-favorites', 'enableFavorites');
+    bindToggle('opt-card-messages', 'enableCardMessages');
     bindToggle('opt-infinite-scroll', 'enableInfiniteScroll');
     document.getElementById('opt-infinite-scroll').addEventListener('change', renderFillPagesState);
     bindToggle('opt-fill-pages', 'fillPages');
@@ -394,6 +406,49 @@ function renderHiddenList(hiddenIds, meta) {
             });
             await updateUI();
         };
+    });
+}
+
+// Favorites: newest first, with price, location and the own note.
+function renderFavoritesList(favorites, notes) {
+    const list = document.getElementById('favorites-list');
+    const entries = Object.entries(favorites).sort(([, a], [, b]) => (b.addedAt || 0) - (a.addedAt || 0));
+    if (entries.length === 0) {
+        list.innerHTML = '<div class="empty-state">Keine Favoriten gespeichert</div>';
+        return;
+    }
+
+    list.innerHTML = '';
+    entries.forEach(([id, info]) => {
+        const url = new URL(info.url || `/s-anzeige/x/${encodeURIComponent(id)}`, 'https://www.kleinanzeigen.de');
+        if (url.origin !== 'https://www.kleinanzeigen.de') return; // never link anywhere else
+
+        const title = info.title || `Anzeige ${id}`;
+        const details = [info.price, info.location].filter(Boolean).join(' · ');
+        const item = document.createElement('div');
+        item.className = 'list-item';
+        item.innerHTML = `
+            <div class="favorite-text">
+                <a class="list-item-title hidden-ad-link" href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(title)}">${escapeHtml(title)}</a>
+                ${details ? `<div class="template-details">${escapeHtml(details)}</div>` : ''}
+                ${notes[id] ? `<div class="favorite-note">${escapeHtml(notes[id])}</div>` : ''}
+            </div>
+            <button class="btn-icon remove-favorite-btn" data-id="${escapeHtml(id)}" title="Favorit entfernen" aria-label="Favorit entfernen">${ICON_TRASH}</button>
+        `;
+        list.appendChild(item);
+    });
+
+    list.querySelectorAll('.remove-favorite-btn').forEach(btn => {
+        btn.onclick = () => kaArmConfirm(btn, {
+            label: 'Favorit entfernen',
+            onConfirm: async () => {
+                const data = await chrome.storage.local.get(STORAGE_KEYS.FAVORITES);
+                const remaining = data[STORAGE_KEYS.FAVORITES] || {};
+                delete remaining[btn.dataset.id];
+                await chrome.storage.local.set({ [STORAGE_KEYS.FAVORITES]: remaining });
+                await updateUI();
+            }
+        });
     });
 }
 

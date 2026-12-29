@@ -9,6 +9,8 @@ All data saved by this extension is stored **exclusively on the user's local dev
 - Extension settings (filters, feature toggles)
 - Lists of hidden ad IDs and blocked seller IDs
 - Personal notes per listing
+- Favorites (listing ID, title, link, price and location)
+- A message written in the result list, until the listing page has filled it in
 - Saved ad templates
 - Chat reply snippets
 
