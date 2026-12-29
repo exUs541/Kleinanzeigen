@@ -68,7 +68,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     kaSetIconLabel(document.getElementById('add-snippet-btn'), 'plus', 'Antwort hinzufügen', 14);
     await initNewFeatureTags();
     await initMasterSwitch();
+    await initPlus();
 });
+
+// Paid extras: the offer while locked, a short confirmation once bought.
+async function initPlus() {
+    if (!KA_EXTPAY_ID) return;
+    const box = document.getElementById('plus-box');
+    const render = () => {
+        box.replaceChildren(kaHasPlus()
+            ? document.createTextNode('Plus ist freigeschaltet.')
+            : kaPlusHint('Tags, gemerkte Suchen und Formatierung'));
+        box.hidden = false;
+    };
+    await kaInitPlus(render);
+    render();
+}
 
 // 0. Master switch: while it is off the content script does nothing on kleinanzeigen.de.
 // The content script reads the switch when a page loads, so a tab that is already open shows

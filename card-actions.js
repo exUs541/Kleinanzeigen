@@ -431,3 +431,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 // Pictures of deleted notes are removed once per page view.
 kaCleanupNoteImages().catch(e => console.debug('KA Plus: picture cleanup', e));
+
+// A purchase (or a restored one) swaps the hints on the detail page for the real controls.
+kaInitPlus(() => document.querySelectorAll('.ka-detail-tags').forEach(box => {
+    box.replaceChildren(kaBuildTagPicker(
+        () => kaTagsOfAd(box.dataset.kaAdId),
+        tags => kaSetAdTags(box.dataset.kaAdId, kaReadDetailInfo, tags)));
+}));

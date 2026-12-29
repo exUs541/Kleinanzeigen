@@ -1133,6 +1133,7 @@ function injectDetailActions(adId, mapLink) {
         if (settings.enableTags) {
             const tagBox = document.createElement('div');
             tagBox.className = 'ka-detail-tags';
+            tagBox.dataset.kaAdId = adId;
             tagBox.appendChild(kaBuildTagPicker(
                 () => kaTagsOfAd(adId),
                 tags => kaSetAdTags(adId, kaReadDetailInfo, tags)));
