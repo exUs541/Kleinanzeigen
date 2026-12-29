@@ -594,6 +594,7 @@ article[data-adid].ka-favorite, .aditem.ka-favorite {
 .ka-action-primary:hover { background: #24500f; }
 
 .ka-list-note { cursor: pointer; overflow-wrap: anywhere; }
+.ka-list-note.ka-watch-note { cursor: auto; margin-bottom: 8px; }
 .ka-note-label { display: block; font-style: normal; margin-bottom: 2px; }
 .ka-md { max-height: 260px; overflow: auto; font-style: normal; line-height: 1.45; }
 .ka-md p, .ka-md ul, .ka-md ol, .ka-md blockquote, .ka-md pre, .ka-md h4, .ka-md h5, .ka-md h6 { margin: 0 0 4px; padding: 0; }

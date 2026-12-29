@@ -436,6 +436,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
         kaRefreshSearchButton();
     }
     if (favoriteChange || noteChange || tagChange) kaRefreshAll();
+    if (noteChange) handleWatchlistPage();
 });
 
 // Pictures of deleted notes are removed once per page view.

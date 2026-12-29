@@ -19,7 +19,7 @@ const STORAGE_KEYS = {
 };
 
 // Features that show a "Neu" tag in the popup until the user touches their switch once.
-const NEW_FEATURES = ['hideNearbyResults', 'enableTitleFilter', 'showSellerRating', 'enableRatingFilter', 'fillPages', 'enableFavorites', 'enableCardMessages', 'enableTags'];
+const NEW_FEATURES = ['hideNearbyResults', 'enableTitleFilter', 'showSellerRating', 'enableRatingFilter', 'fillPages', 'enableFavorites', 'enableCardMessages', 'enableTags', 'markSeenAds'];
 
 const DEFAULT_SETTINGS = {
     hideSponsored: true,
@@ -31,6 +31,7 @@ const DEFAULT_SETTINGS = {
     enableMaps: true,
     enablePriceCompare: true,
     enableNotes: true,
+    markSeenAds: true,
     enableFavorites: true,
     enableCardMessages: true,
     enableTags: true,
@@ -224,6 +225,7 @@ async function updateUI() {
     document.getElementById('opt-enable-maps').checked = currentSettings.enableMaps;
     document.getElementById('opt-price-compare').checked = currentSettings.enablePriceCompare;
     document.getElementById('opt-enable-notes').checked = currentSettings.enableNotes;
+    document.getElementById('opt-mark-seen').checked = currentSettings.markSeenAds;
     document.getElementById('opt-infinite-scroll').checked = currentSettings.enableInfiniteScroll;
     document.getElementById('opt-enable-favorites').checked = currentSettings.enableFavorites;
     document.getElementById('opt-card-messages').checked = currentSettings.enableCardMessages;
@@ -301,6 +303,7 @@ function bindSettingsControls() {
     bindToggle('opt-enable-maps', 'enableMaps');
     bindToggle('opt-price-compare', 'enablePriceCompare');
     bindToggle('opt-enable-notes', 'enableNotes');
+    bindToggle('opt-mark-seen', 'markSeenAds');
     bindToggle('opt-enable-favorites', 'enableFavorites');
     bindToggle('opt-card-messages', 'enableCardMessages');
     bindToggle('opt-enable-tags', 'enableTags');

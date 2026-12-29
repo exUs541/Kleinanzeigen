@@ -28,6 +28,7 @@ const DEFAULT_SETTINGS = {
     enableMaps: true,
     enablePriceCompare: true,
     enableNotes: true,
+    markSeenAds: true,
     enableFavorites: true,
     enableCardMessages: true,
     enableTags: true,
@@ -146,6 +147,33 @@ function processPage() {
     
     // Always process search results / ad lists (present on many pages)
     handleAdLists();
+    handleWatchlistPage();
+}
+
+// Kleinanzeigen's own watch list has its own card markup without ad IDs. It only shows the
+// note; editing stays on the listing page. Safe to call repeatedly.
+function handleWatchlistPage() {
+    if (!window.location.pathname.startsWith('/m-merkliste')) return;
+    document.querySelectorAll('article').forEach(card => {
+        const column = card.querySelector('h2')?.parentElement;
+        const adId = column && getAdId(card);
+        if (!adId) return;
+
+        const text = settings.enableNotes ? notes[adId] : '';
+        let note = column.querySelector(':scope > .ka-watch-note');
+        if (!text) {
+            note?.remove();
+            return;
+        }
+        if (!note) {
+            note = document.createElement('div');
+            note.className = 'ka-list-note ka-watch-note';
+            kaIsolate(note);
+            // Above the row with the card's own buttons.
+            column.insertBefore(note, column.lastElementChild);
+        }
+        kaRenderNote(note, text);
+    });
 }
 
 /**
@@ -325,7 +353,7 @@ function handleAdLists() {
         }
 
         // 5. Mark Seen Ads
-        if (seenAds.includes(adId)) {
+        if (settings.markSeenAds && seenAds.includes(adId)) {
             ad.classList.add('ka-seen');
             const titleContainer = ad.querySelector('.aditem-main--middle--title-container') || ad.querySelector('h2') || ad.querySelector('h3');
             if (titleContainer && !titleContainer.querySelector('.ka-seen-indicator')) {
@@ -1615,6 +1643,8 @@ function exportSearchResults() {
  * ==========================================
  */
 async function markAsSeen(adId) {
+    // Switched off: nothing is recorded either.
+    if (!settings.markSeenAds) return;
     if (!seenAds.includes(adId)) {
         seenAds.push(adId);
         if (seenAds.length > 500) seenAds.shift(); // Max cache 500 items
@@ -2099,6 +2129,7 @@ function throttle(func, limit) {
 const observer = new MutationObserver((mutations) => {
     if (isInitialized) {
         handleAdLists();
+        handleWatchlistPage();
     }
 });
 

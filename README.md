@@ -23,8 +23,8 @@
 - **Hide ads**: banners and ad slots in the result list and on the page are hidden; the layout stays unchanged. The cookie dialog is not touched.
 - **Hide single listings**: a "Ausblenden" button on every photo hides a listing for good. The list of hidden listings can be cleared in the popup.
 - **Keyword filter for titles**: listings whose title contains words such as "defekt" or "Bastler" are hidden automatically. You edit the word list in the popup.
-- **"Gesehen" marker**: listings you already opened are marked in the list (up to 500 are remembered).
-- **Notes**: write your own note directly in the result list or on the listing page. A toolbar formats text (bold, lists, checklists, tables, links); paste or drop a picture to keep it with the listing. Notes are stored as Markdown.
+- **"Gesehen" marker**: listings you already opened are marked in the list (up to 500 are remembered). Can be switched off.
+- **Notes**: write your own note directly in the result list or on the listing page. A toolbar formats text (bold, lists, checklists, tables, links); paste or drop a picture to keep it with the listing. Notes are stored as Markdown. They also show on your Kleinanzeigen watch list.
 - **Favorites**: mark listings with a heart in the result list or on the listing page. Favorites are highlighted in the list and collected in the popup. They stay in your browser and are not added to Kleinanzeigen's own watch list.
 - **Tags and saved searches**: tag listings and searches (e.g. for your flat or for friends). The popup's "Sammlung" tab lists them and filters by tag.
 - **Message sellers from the list**: write a message (with your reply snippets) on a result card; the listing opens with Kleinanzeigen's message window already filled in, and you send it there.
